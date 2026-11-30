@@ -348,7 +348,9 @@ async def export_vian(video_name: str) -> Response:
 async def export_mediapkg(video_name: str) -> Response:
     """This run's cues as a .mediapkg, MAVA's exchange format."""
     run = data.find_run(video_name)
-    filename, content = _run_file(run, data.read_results(run), "mediapkg")
+    file = _run_file(run, data.read_results(run), "mediapkg")
+    assert file is not None  # only VIAN's is None, without the video
+    filename, content = file
     return Response(
         content=content,
         media_type="application/vnd.mava.mediapkg+zip",
