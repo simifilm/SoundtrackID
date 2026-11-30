@@ -397,15 +397,14 @@ def _take_staged(staging_ids: list[str]) -> list[Path]:
     taking none, when one isn't (any more)."""
     with _staging_lock:
         paths = [_staging.get(staging_id) for staging_id in staging_ids]
-        if len(set(staging_ids)) < len(staging_ids) or not all(
-            path is not None and path.exists() for path in paths
-        ):
+        found = [path for path in paths if path is not None and path.exists()]
+        if len(set(staging_ids)) < len(staging_ids) or len(found) < len(paths):
             raise HTTPException(
                 status_code=400, detail="Staged upload not found or expired"
             )
         for staging_id in staging_ids:
             del _staging[staging_id]
-    return paths
+    return found
 
 
 def _confirmed_film(film: object) -> dict | None:
