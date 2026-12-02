@@ -14,6 +14,7 @@ from soundtrackid.defaults import (
     CLASSIFICATION_HOP_S,
     DEFAULT_API,
     MAX_SEGMENT_S,
+    MUSIC_LABELS,
     MUSIC_THRESHOLD,
 )
 from soundtrackid.web import analyze as analyze_routes
@@ -270,6 +271,18 @@ def test_choosing_no_film_leaves_the_form(page, fakes, tagged_video):
     expect(row_status(page)).to_have_text("Nothing chosen; the form is unchanged.")
 
 
+@pytest.mark.parametrize("name", ["title", "year", "director", "imdb_id", "tmdb_id"])
+def test_enter_in_a_field_looks_the_film_up_online(page, fakes, tagged_video, name):
+    fakes.candidates = [{"tmdb_id": 42, "title": "Sunset", "year": 1988}]
+    page.goto("/")
+    upload(page, tagged_video)
+
+    field(page, name).press("Enter")
+
+    expect(page.locator("#film-choose")).to_be_visible()
+    expect(page.locator("#fc-candidates button")).to_contain_text("Sunset (1988)")
+
+
 def test_look_up_online_finding_nothing_says_so(page, fakes, tagged_video):
     page.goto("/")
     upload(page, tagged_video)
@@ -309,6 +322,12 @@ def test_the_analysis_uses_the_chosen_settings(page, fakes, video, runs):
     page.locator("#opt-bridge").select_option("2")
     page.locator("#opt-threshold").fill("35")
     expect(page.locator("#opt-threshold-val")).to_have_text("35%")
+    page.locator("#opt-music-classes").click()
+    page.locator("#mc-filter").fill("pia")
+    expect(page.locator("#mc-list li:visible")).to_have_text(["Piano"])
+    page.locator("#mc-list").get_by_label("Piano").check()
+    page.locator("#mc-close").click()
+    expect(page.locator("#opt-music-classes")).to_have_text("Music classes (2)")
     upload(page, video)
 
     page.locator("#fc-start").click()
@@ -319,6 +338,7 @@ def test_the_analysis_uses_the_chosen_settings(page, fakes, video, runs):
     assert results["providers"] == ["shazam"]
     settings = results["settings"]
     assert (settings["threshold"], settings["hop"]) == (0.35, 2.5)
+    assert settings["music_labels"] == ["Music", "Piano"]
     assert settings["bridge_gap"] == 5.0  # 2 hops of 2.5 s
     assert settings["max_segment_duration"] == 15.0
 
@@ -343,6 +363,7 @@ def test_the_page_starts_from_the_analysis_defaults(page, fakes, video, runs):
         BRIDGE_GAP_S,
         MAX_SEGMENT_S,
     )
+    assert settings["music_labels"] == MUSIC_LABELS
 
 
 def test_whole_music_segment_identifies_each_stretch_of_music_in_one_piece(
@@ -518,6 +539,69 @@ def test_files_that_are_no_films_are_left_out(page, fakes, video, tmp_path):
     )
 
 
+def add_films(page, *files):
+    """Pick more files with the confirmation's "Add films"."""
+    with page.expect_file_chooser() as chooser:
+        page.locator("#fc-add").click()
+    chooser.value.set_files(list(files))
+
+
+def test_more_films_are_added_to_the_batch(
+    page, fakes, tagged_video, video, tmp_path, runs
+):
+    """While confirming: a row each after the others', analyzed with them."""
+    notes = tmp_path / "notes.txt"
+    notes.write_text("notes")
+    page.goto("/")
+    upload(page, tagged_video)
+    expect(page.locator("#fc-start")).to_have_text("Start analysis")
+
+    add_films(page, video, notes)
+
+    expect(page.locator(".fc-file")).to_have_text(["sunset.mp4", "film.mp4"])
+    expect(row_status(page, 1)).to_have_text(
+        "No year found in the file tags. Please add it or look it up online."
+    )
+    expect(page.locator("#fc-status")).to_have_text(
+        "Not video or audio, left out: notes.txt"
+    )
+    expect(page.locator("#fc-start")).to_have_text("Start batch (2 films)")
+    field(page, "year", 1).fill("1960")
+    page.locator("#fc-start").click()
+    expect(page.locator("#batch-heading")).to_have_text(
+        "Batch: 2 of 2 films analyzed", timeout=20_000
+    )
+    [batch] = runs.iterdir()
+    record = json.loads((batch / "batch.json").read_text())
+    assert [f["film"] for f in record["films"]] == [
+        {"title": "Sunset Boulevard", "year": 1950},
+        {"year": 1960},
+    ]
+
+
+def test_a_film_added_during_an_upload_is_uploaded_after_it(
+    page, fakes, tagged_video, video
+):
+    held = []  # the first file's upload, until let through
+
+    def hold_first(route):
+        if held:
+            route.continue_()
+        else:
+            held.append(route)
+
+    page.route("**/identify", hold_first)
+    page.goto("/")
+    page.locator("#file-input").set_input_files(tagged_video)
+    expect(row_status(page)).to_have_text("Uploading file and reading metadata…")
+
+    add_films(page, video)
+
+    expect(row_status(page, 1)).to_have_text("Waiting for the files before it…")
+    held[0].continue_()
+    expect(page.locator(".fc-row-status")).to_have_text([re.compile("Please")] * 2)
+
+
 def test_a_batch_analyzes_the_films_one_after_another(
     page, fakes, tagged_video, video, runs
 ):
@@ -551,7 +635,7 @@ def test_a_batch_analyzes_the_films_one_after_another(
         {"year": 1960},
     ]
     films.filter(has_text="film.mp4").get_by_role("button", name="Open").click()
-    expect(page.locator("#tracks-body tr")).to_have_text(
+    expect(page.locator("#tracks-body tr:not(.cue-detail)")).to_have_text(
         [re.compile("Moonlight Serenade")]
     )
 

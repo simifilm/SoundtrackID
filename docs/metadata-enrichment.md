@@ -13,8 +13,8 @@ It runs in two places:
   one the user chooses replaces the row's fields. The confirmed film is passed
   to `/analyze` (each film of a batch to `/batches`), so the film year is known
   while matches are ranked.
-- **Composer** — automatically at the end of `/analyze` (and of `/resume`), for
-  every identified cue that carries an ISRC.
+- **Composer** — automatically at the end of `/analyze` (and of `/resume`), once
+  for every identified song one of whose cues carries an ISRC.
 
 ---
 
@@ -52,6 +52,8 @@ death year, not the director's.
   "composer_birth_year": 1946,
   "composer_death_year": 1991,
   "work_title": "Bohemian Rhapsody",
+  "work_url": "https://musicbrainz.org/work/…",
+  "iswcs": ["T-…"],
   "original_year": 1975,
   "composer_match": "isrc",
   "authors": [
@@ -72,6 +74,17 @@ death year, not the director's.
 }
 ```
 
+- `work_url` — the work's page on MusicBrainz (or on Wikidata, when the
+  Wikidata search found it): which work it is. Cues whose lookups found the same
+  work are one work in the Works view, also covers and recordings under another
+  title (see [Works](#works)).
+- `iswcs` — the work's ISWCs from MusicBrainz, the codes its collecting
+  societies register it under; sometimes more than one, as a work may be
+  registered twice.
+- `isrc_wikidata` — the Wikidata page of the recording with each of the song's
+  ISRCs (P1243), by ISRC, for those Wikidata has: few, as Wikidata holds tens of
+  thousands of ISRCs. Present also when nothing else was found; absent when no
+  ISRC is on Wikidata. The work's details link each recording's ISRC there.
 - `authors` — every composer, lyricist and writer of the work, with their life
   years. Performers are left out: their related right is shorter than the
   70-year term on the authors.
@@ -88,13 +101,22 @@ death year, not the director's.
   only finds the composer).
 - `original_year` — the work's first publication year (Wikidata), used to flag
   music that postdates the film: the cue's `anachronistic`, in the results and
-  the CSV, worked out (with the cue's `track_key`, which piece it is) whenever a
+  the CSV, worked out (with the cue's `track_key`, which work it is) whenever a
   run is read or saved, also after a hand edit.
 
-In the results table this fills the **Composer** column (with `+N` when the work
-has co-authors), the **Date** column (`original_year`, else the provider's
-release year in grey) and the **Rights** column: *Public domain*, *Protected* or
-*Unverified*, which opens the authors and a one-sentence explanation.
+A lookup that fails is not the same as finding nothing (`enrichment: null`):
+the song's cues get `{"lookup_error": "MusicBrainz is busy (HTTP 503), also
+after 3 retries"}` instead, which says which service failed and how (see
+[Errors](#errors)).
+
+In the Works view this fills the **Title** column (`work_title`, else the
+shortest title its recordings were identified by, in grey italics), the
+**Composer** column (with `+N` when the work has co-authors, or *Lookup failed*),
+the **Date** column (`original_year`, else the provider's release year in grey)
+and the **Rights** column: *Public domain*, *Protected* or *Unverified*, which
+opens the work's details: why its lookup failed, its page and ISWCs, the authors
+and a one-sentence explanation, and its recordings when it has several or one
+with an ISRC.
 
 `composer_match` distinguishes confidence:
 
@@ -122,15 +144,15 @@ release year in grey) and the **Rights** column: *Public domain*, *Protected* or
    Confirm film    │  Row pre-filled from the tags; the user edits it      │
                    │  "Look up online" → POST /film/search → the user      │
                    │    chooses a film or series → POST /film/lookup by    │
-                   │    its TMDb ID and media type (TMDb → Wikidata →      │
-                   │    imdbapi.dev), which replaces the fields            │
+                   │    its TMDb ID and media type (TMDb → Wikidata),      │
+                   │    which replaces the fields                          │
                    └───────────────────────────┬───────────────────────────┘
                                                ▼
                    ┌───────────────────────────────────────────────────────┐
    Analyze         │  POST /analyze {staging_id, film} → analysis.analyze  │
                    │    ├─ pipeline.run(...) → cues; results.film = film   │
                    │    ├─ temporal re-rank using the film year            │
-                   │    └─ composer lookup for every cue with an ISRC      │
+                   │    └─ composer lookup for every song with an ISRC     │
                    │       (SSE step "enriching", detail "i/total")        │
                    │                                                       │
                    │  results.json written once, when the run is complete  │
@@ -146,13 +168,12 @@ table.
 
 ## Lookup chains
 
-### Film: TMDb → Wikidata → imdbapi.dev
+### Film: TMDb → Wikidata
 
 | Source | Role | Why |
 |---|---|---|
 | **TMDb** | Primary | Best coverage; reliable API; auth via v4 Bearer header (no key leakage into proxy logs) |
 | **Wikidata** | Strong secondary | Free, open SPARQL; good director death-year data via `wdt:P570` |
-| **imdbapi.dev** | Tertiary fallback | Unofficial, no SLA; only invoked when prior sources lack director or director death year; failures swallowed silently |
 
 Merge rule: first non-null value wins per field. The `sources` list records
 which API supplied which data. The IMDb and TMDb IDs given come last, kept only
@@ -170,15 +191,14 @@ TMDb chain for a film or series:
 3. A series: `/3/tv/{tmdb_id}/external_ids` for its IMDb ID, and
    `/3/tv/{tmdb_id}/aggregate_credits`, the crew of all its episodes, for its
    directors and composers, most episodes first. With a title and a year a
-   series is complete: Wikidata and imdbapi.dev are not asked, as they would
-   add one of its directors as the director.
+   series is complete: Wikidata is not asked, as it would add one of its
+   directors as the director.
 
 The films and series to choose from (`FilmLookup.search`): those the TMDb and
 IMDb IDs point to (a TMDb ID as both a film's and a series'), then up to 10
 title matches, films and series alternately, searched again without the year
 when none match with it. A series matches the year of any of its episodes. When
-TMDb has none (no key, no match, unreachable), the one film Wikidata and
-imdbapi.dev find.
+TMDb has none (no key, no match, unreachable), the one film Wikidata finds.
 
 ### Composer: MusicBrainz → Wikidata
 
@@ -189,9 +209,10 @@ imdbapi.dev find.
 | **Wikidata (title+artist search)** | Last resort, low confidence | Both MusicBrainz routes miss. Finds only the composer, so the author list is flagged partial; tagged `"search"` |
 | **Wikidata (P434 cross-ref)** | Life-year top-up | MusicBrainz lacks an author's birth or death year — looked up by **MusicBrainz artist ID** via Wikidata's P434 property, *not* by name (avoids name collisions like multiple "Hans Zimmer"). Not for bands: their dates are founding and break-up |
 | **Wikidata (work date)** | `original_year` | Earliest publication or inception date of a work with this title by the composer or the identified artist |
+| **Wikidata (ISRC)** | `isrc_wikidata` | The items with one of the song's ISRCs (P1243): each recording's page, one query per song |
 
-Only cues with an ISRC are looked up; cues without one keep no composer unless
-it is entered by hand.
+A song is looked up when one of its cues has an ISRC, and the result holds for
+all its cues; a song without any keeps no composer unless it is entered by hand.
 
 MusicBrainz ISRC chain:
 1. `GET /ws/2/isrc/{isrc}` → recordings (note: no `inc` param — recordings nest directly)
@@ -201,7 +222,35 @@ MusicBrainz ISRC chain:
 
 MusicBrainz is rate-limited to **1 req/sec** with a polite User-Agent header.
 Each lookup instance waits out the second since its last call; cache hits skip
-the wait. A 503 (MusicBrainz throttling) or a network error is retried once.
+the wait.
+
+### Errors
+
+A request to MusicBrainz or Wikidata that gets no answer, a busy answer (503,
+429) or a server error (500, 502, 504) is asked again after 2, 5 and 10 s, or
+as long as the service asks to wait (`Retry-After`, up to 60 s); each retry is
+logged. When it still fails, or for any other error (such as 400), the lookup of
+that song stops with `LookupFailed`: its cues get `lookup_error`, a warning is
+logged, and the other songs are looked up on. It doesn't fall back to the work
+by title, which would hide the failure behind a less certain match. A 404 is
+not an error: the service doesn't know the ISRC or entry.
+
+### Works
+
+Which work a cue is (`track_key`, `derived.py`) is worked out in two steps:
+
+1. **Songs.** Cues are one song when they share an ISRC (one recording, which
+   the providers may title or credit differently), or their artist and their
+   title without a version tag: "(Album Version)", "(Extended)", "[Live]",
+   "- Remastered 2011", "(Mono)" and the like. Other additions to a title stay,
+   as they tell songs apart: "Main Title (From 'Star Wars')" isn't "Main Title
+   (From 'Superman')". Each song is looked up once.
+2. **Works.** Songs whose lookups found the same work (`work_url`) are one
+   work: covers by other artists, and recordings under another title. A song
+   without a work found is its own entry.
+
+A hand edit of a recording's title keeps the work found for it; choosing
+another song for a segment (Timeline → Alternatives) looks it up again.
 
 ### Intra-run caching
 
@@ -213,8 +262,8 @@ the wait. A 503 (MusicBrainz throttling) or a network error is retried once.
 - `artist MBID → (birth, death)` from Wikidata
 - `(title, names) → original_year`
 
-The enricher also looks up each piece only once: cues with the same title and
-artist share one result.
+The enricher also looks up each song only once (see [Works](#works)): its cues
+share one result.
 
 A film with 30 cues built around 5 unique composers issues roughly **20 API
 calls instead of ~150**.
@@ -266,15 +315,15 @@ points to it). A film found without TMDb also has
 ### `POST /film/lookup`
 
 JSON body with any of `imdb_id`, `tmdb_id`, `title`, `year`, and `media_type`
-(`"tv"` when the TMDb ID is a series'). Runs the film chain (TMDb → Wikidata →
-imdbapi.dev) and returns `{film: {...}}`; `502` on an unexpected failure.
+(`"tv"` when the TMDb ID is a series'). Runs the film chain (TMDb → Wikidata)
+and returns `{film: {...}}`; `502` on an unexpected failure.
 
 ### Composer progress
 
 The composer lookup has no endpoint of its own. The jobs `/analyze` and
 `/resume` start stream it (`GET /jobs/{id}/events`) as
-`{"step": "enriching", "detail": "<done>/<total>"}` events, counting unique
-tracks (a piece that recurs in the film is looked up once).
+`{"step": "enriching", "detail": "<done>/<total>"}` events, counting songs (a
+song that recurs in the film is looked up once).
 
 ---
 
@@ -307,13 +356,10 @@ The analysis progress shows this as the **Identifying composers** step with a
   particular rarely have a label match for the form Shazam returns
   ("Symphony No. 9" vs the canonical Wikidata label). Any result from this
   fallback is rendered as low-confidence (grey italics), never as fact.
-- **imdbapi.dev is unofficial.** No SLA, has already migrated v1 → v2.
-  Treated as tertiary fallback only; failures are swallowed silently. If it
-  goes dark permanently, TMDb + Wikidata still carry the feature.
 - **Director death year is informational, not authoritative for PD.** It is
   kept in the film record but not shown: the operative PD date is the
   composer's death year.
-- **Series need TMDb.** Wikidata and imdbapi.dev are asked as for a film:
+- **Series need TMDb.** Wikidata is asked as for a film:
   Wikidata's title search finds films only, and for a series found by its IMDb
   ID it has no year (a series has a start date, not a publication date) and
   takes one of its many directors.
@@ -326,7 +372,7 @@ The analysis progress shows this as the **Identifying composers** step with a
 src/soundtrackid/metadata/
   __init__.py
   mp4_tags.py      # mutagen-based Subler-compatible MP4 atom reader
-  film.py          # TMDb + Wikidata + imdbapi.dev — FilmInfo + FilmLookup
+  film.py          # TMDb + Wikidata — FilmInfo + FilmLookup
   music.py         # MusicBrainz + Wikidata — ComposerInfo + MusicLookup
   enricher.py      # Pure orchestrator: composer lookup for a results dict
 
@@ -336,13 +382,13 @@ tests/metadata/
   test_film_lookup.py        # The film chain over a fake API
   test_music_lookup.py       # The composer chain over a fake API
   test_mp4_tags.py           # Tags written into a generated video
-  test_enricher_dedup.py     # One lookup per unique piece
+  test_enricher_dedup.py     # One lookup per song; a failed one says why
   mock_http.py               # The fake API (httpx.MockTransport)
   fixtures/                  # API response samples
 ```
 
 The parsers are pure functions (`_parse_tmdb_movie`, `_parse_wikidata_film`,
-`_parse_imdbapi_title`, `_extract_authors`, `_artist_death`,
-`_parse_wikidata_composer`, …) and are unit-tested directly against checked-in
+`_extract_authors`, `_artist_death`, `_parse_wikidata_composer`, …) and are
+unit-tested directly against checked-in
 JSON fixtures. The lookup chains run against canned responses, so the tests
 need no network and no API keys (`uv run pytest tests/metadata/`).

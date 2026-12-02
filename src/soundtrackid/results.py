@@ -221,6 +221,9 @@ class ResultsOutput:
     # The audio of each pending cue, by segment_id, which the run keeps for a
     # resume (runs.Run.write_audio).
     pending_audio: dict[str, MusicSegment] = field(default_factory=dict)
+    # What the providers answered, clip by clip (DetectionResult.responses),
+    # which the run keeps (runs.Run.add_responses).
+    responses: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         """The run's results.json."""

@@ -1,12 +1,15 @@
-// The Tracks, Timeline and Classes views, and editing the tracks.
+// The Works, Timeline and Classes views, and editing the works.
 
-// ── Tracks report (grouped): one row per unique piece with full metadata + rights.
+// ── Works report (grouped): one row per work with full metadata + rights.
 function buildTrackRowHTML(group) {
   const cue = group.rep;
-  const enr = cue.enrichment || {};
+  const enr = group.enr;
   const cover = cue.photo_url ? `<img class="cover-thumb" src="${fmt(cue.photo_url)}" alt="">` : '';
   const uncertain = enr.composer_match && enr.composer_match !== 'isrc';
-  const cls = uncertain ? ' class="composer-uncertain"' : '';
+  // Without a work found, the row is the recordings that sound like one song by
+  // their title and artist: told apart in grey italics.
+  const titleCls = enr.work_title ? '' : ' work-unconfirmed';
+  const titleTip = enr.work_title ? 'Double-click to edit' : 'No work found: grouped by title and artist. Double-click to edit';
   // Date column: the work's real original year (Wikidata) when known, else the
   // provider's release year in grey - a reissue date, so only a hint.
   let dateYear = '', dateCls = '';
@@ -16,45 +19,61 @@ function buildTrackRowHTML(group) {
     dateYear = cue.release_year;
     dateCls = ' style="color:#9ca3af"';
   }
-  const expander = cueHasDetail(cue)
+  const expander = groupHasDetail(group)
     ? '<button type="button" class="vote-toggle" title="Show details">▸</button>'
     : '';
   const composerCls = 'editable' + (uncertain ? ' composer-uncertain' : '');
+  const composer = enr.lookup_error && !enr.composer
+    ? `<span class="lookup-failed" title="${fmt(enr.lookup_error)}">Lookup failed</span>`
+    : `${fmt(enr.composer)}${authorsInlineHTML(enr)}`;
   const temporalBadge = cue.temporal_pick
     ? '<span class="temporal-badge" title="Re-ranked to a period-plausible match: the top result postdated the film, so an earlier candidate was chosen.">↻</span>'
     : '';
   const links = platformLinkIcons(cue);
   return `
     <td class="expand-cell">${expander}</td>
-    <td class="editable" data-field="title" title="Double-click to edit"><div class="title-cell">${cover}<span class="title-text">${fmt(cue.title)}${temporalBadge}</span>${links ? `<span class="track-links">${links}</span>` : ''}</div></td>
-    <td class="editable" data-field="artist" title="Double-click to edit">${fmt(cue.artist)}</td>
-    <td class="${composerCls}" data-field="composer" title="Double-click to edit">${fmt(enr.composer)}${authorsInlineHTML(enr)}</td>
+    <td class="editable" data-field="title" title="${titleTip}"><div class="title-cell">${cover}<span class="title-text${titleCls}">${fmt(workTitle(group))}${temporalBadge}</span>${links ? `<span class="track-links">${links}</span>` : ''}</div></td>
+    ${recordingCellHTML(group, 'artist', '')}
+    <td class="${composerCls}" data-field="composer" title="Double-click to edit">${composer}</td>
     <td class="editable" data-field="date" title="Double-click to edit"${dateCls}>${fmt(dateYear)}</td>
-    <td class="editable col-album" data-field="album" title="${fmt(cue.album)}">${fmt(cue.album)}</td>
+    ${recordingCellHTML(group, 'album', ' col-album')}
     <td class="conf-cell">${confBadgeHTML(cue)}</td>
     <td class="rights-cell">${rightsPillHTML(enr)}</td>
-    <td class="row-actions"><button type="button" class="track-remove" title="Remove track">×</button></td>`;
+    <td class="row-actions"><button type="button" class="track-remove" title="Remove work">×</button></td>`;
 }
 
-// Read a track field's underlying value (for prefilling the inline editor).
-function trackFieldValue(cue, field) {
-  const enr = cue.enrichment || {};
-  if (field === 'title') return cue.title || '';
-  if (field === 'artist') return cue.artist || '';
-  if (field === 'album') return cue.album || '';
+// A recording's field (artist, album): edited for all of them while they agree
+// on it; where they differ (also where some lack it), it lists each value, and
+// isn't edited here, as an edit would give one recording's to the others.
+function recordingCellHTML(group, field, cls) {
+  const values = recordingValues(group, field);
+  const same = group.cues.every(c => textKey(c[field]) === textKey(group.rep[field]));
+  if (!same)
+    return `<td class="${cls.trim()}" data-field="${field}" title="The work's recordings differ: see its details">${fmt(values.join(', '))}</td>`;
+  const tip = field === 'album' ? fmt(values[0]) : 'Double-click to edit';
+  return `<td class="editable${cls}" data-field="${field}" title="${tip}">${fmt(values[0])}</td>`;
+}
+
+// Read a work field's underlying value (for prefilling the inline editor).
+function trackFieldValue(group, field) {
+  const enr = group.enr;
+  if (field === 'title') return workTitle(group);
+  if (field === 'artist') return group.rep.artist || '';
+  if (field === 'album') return group.rep.album || '';
   if (field === 'composer') return enr.composer || '';
   if (field === 'date') return enr.original_year != null ? enr.original_year : '';
   return '';
 }
 
 // Write an edited field to every cue of the group, then persist + re-render.
-// What follows from the edit (a hand-edited composer's author entry and the
-// rights verdict, the track, whether it postdates the film) the server works out
-// when it saves; saveCues shows its answer.
+// The title is the work's, the artist and album its recordings'. What follows
+// from the edit (a hand-edited composer's author entry and the rights verdict,
+// the work, whether it postdates the film) the server works out when it saves;
+// saveCues shows its answer.
 function applyTrackEdit(group, field, raw) {
   const val = String(raw).trim();
   group.cues.forEach(cue => {
-    if (field === 'title') cue.title = val || null;
+    if (field === 'title') { cue.enrichment = cue.enrichment || {}; cue.enrichment.work_title = val || null; }
     else if (field === 'artist') cue.artist = val || null;
     else if (field === 'album') cue.album = val || null;
     else if (field === 'composer') { cue.enrichment = cue.enrichment || {}; cue.enrichment.composer = val || null; }
@@ -79,7 +98,7 @@ function startCellEdit(td, group) {
   input.className = 'cell-edit';
   td.innerHTML = '';
   td.appendChild(input);
-  input.value = trackFieldValue(group.rep, field);
+  input.value = trackFieldValue(group, field);
   input.focus();
   input.select();
   let done = false;
@@ -159,7 +178,7 @@ function renderTracks(groups, videoName) {
   const body = document.getElementById('tracks-body');
   body.innerHTML = '';
   if (groups.length === 0) {
-    body.innerHTML = '<tr><td colspan="9" class="tracks-empty">No tracks identified.</td></tr>';
+    body.innerHTML = '<tr><td colspan="9" class="tracks-empty">No works identified.</td></tr>';
     return;
   }
   groups.forEach(group => {
@@ -169,11 +188,11 @@ function renderTracks(groups, videoName) {
     tr.classList.toggle('anachronistic', group.anachronistic);
     attachTrackRow(tr, group);
     body.appendChild(tr);
-    if (cueHasDetail(group.rep)) {
+    if (groupHasDetail(group)) {
       const det = document.createElement('tr');
       det.className = 'cue-detail';
       det.hidden = true;
-      det.innerHTML = detailPanelHTML(group.rep);
+      det.innerHTML = detailPanelHTML(group);
       body.appendChild(det);
     }
   });

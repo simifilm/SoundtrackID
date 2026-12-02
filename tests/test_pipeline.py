@@ -17,6 +17,7 @@ from soundtrackid.defaults import (
     CLASSIFICATION_HOP_S,
     DEFAULT_API,
     MAX_SEGMENT_S,
+    MUSIC_LABELS,
     MUSIC_THRESHOLD,
 )
 from soundtrackid.detection import ProviderAuthError
@@ -445,13 +446,20 @@ def _analyze(tmp_path, monkeypatch, video=b"video", **form):
 
 def test_analyze_saves_its_settings_with_the_results(tmp_path, monkeypatch):
     """Everything the run was analyzed with, also what the form doesn't set."""
-    form = {"threshold": "0.3", "hop": "2.5", "bridge_gap": "5", "max_segment": "10"}
+    form = {
+        "threshold": "0.3",
+        "music_labels": '["Music", "Piano"]',
+        "hop": "2.5",
+        "bridge_gap": "5",
+        "max_segment": "10",
+    }
 
     events = _analyze(tmp_path, monkeypatch, **form)
 
     assert events[-1]["results"]["settings"] == {
         "classifier": "FakeClassifier",
         "threshold": 0.3,
+        "music_labels": ["Music", "Piano"],
         "window": FakeClassifier.window_duration,
         "hop": 2.5,
         "bridge_gap": 5.0,
@@ -469,6 +477,7 @@ def test_an_analysis_without_settings_uses_the_defaults(tmp_path, monkeypatch):
     assert results["settings"] == {
         "classifier": "FakeClassifier",
         "threshold": MUSIC_THRESHOLD,
+        "music_labels": MUSIC_LABELS,
         "window": FakeClassifier.window_duration,
         "hop": CLASSIFICATION_HOP_S,
         "bridge_gap": BRIDGE_GAP_S,
@@ -653,7 +662,11 @@ def test_build_pipeline_passes_bridge_gap_and_hop(monkeypatch):
     )
 
     pipeline = analyze._build_pipeline(
-        threshold=MUSIC_THRESHOLD, api=DEFAULT_API, bridge_gap=7.0, hop=2.5
+        threshold=MUSIC_THRESHOLD,
+        api=DEFAULT_API,
+        bridge_gap=7.0,
+        hop=2.5,
+        music_labels=MUSIC_LABELS,
     )
 
     assert pipeline.bridge_gap == 7.0
@@ -682,3 +695,57 @@ def test_each_run_classifies_with_its_own_threshold():
     assert music_windows(0.5) == [10.0]
     assert music_windows(0.7) == []
     assert music_windows(0.01) == [0.0, 5.0, 10.0, 15.0, 20.0]
+
+
+def test_each_run_classifies_with_its_own_music_labels():
+    """A window is music when the probabilities of the run's music labels add
+    up to more than the threshold, e.g. one the model mostly hears as another
+    class (as "A capella" instead of "Music") once that class is one of them."""
+    classifier = FakeClassifier()  # 0.6 Music at 10 s; elsewhere 0.9 Speech
+
+    def music_windows(music_labels):
+        pipeline = Pipeline(
+            loader=FakeLoader(),
+            chunker=AudioChunker(chunk_duration=10.0, overlap=5.0),
+            classifier=classifier,
+            aggregator=ChunkAggregator(gap_tolerance=1.0),
+            isolator=DummyIsolator(),
+            detection_client=NoMatchClient(),
+            threshold=0.5,
+            music_labels=music_labels,
+        )
+        results = pipeline.run(Path("film.mp4"))
+        windows = results.classification_windows
+        return [w["start"] for w in windows if w["is_music"]], windows[0]["music"]
+
+    assert music_windows(["Music"]) == ([10.0], 0.05)
+    assert music_windows(["Music", "Speech"]) == ([0.0, 5.0, 10.0, 15.0, 20.0], 0.95)
+    assert music_windows([]) == ([], 0.0)
+
+
+def test_a_music_label_the_classifier_does_not_know_stops_the_run():
+    pipeline = Pipeline(
+        loader=FakeLoader(),
+        chunker=AudioChunker(chunk_duration=10.0, overlap=5.0),
+        classifier=FakeClassifier(),
+        aggregator=ChunkAggregator(gap_tolerance=1.0),
+        isolator=DummyIsolator(),
+        detection_client=NoMatchClient(),
+        music_labels=["Music", "Kazoo"],
+    )
+
+    with pytest.raises(ValueError, match="Kazoo"):
+        pipeline.run(Path("film.mp4"))
+
+
+def test_the_page_chooses_music_labels_among_the_classifiers_classes(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from soundtrackid.web import analyze
+    from soundtrackid.web.app import app
+
+    monkeypatch.setattr(analyze, "get_classifier", FakeClassifier)
+
+    r = TestClient(app).get("/classifier/labels")
+
+    assert r.json() == {"labels": LABELS}

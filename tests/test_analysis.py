@@ -12,6 +12,7 @@ from soundtrackid.aggregator import ChunkAggregator
 from soundtrackid.analysis import Cancelled, analyze, resume
 from soundtrackid.chunker import AudioChunker
 from soundtrackid.detection import ProviderAuthError
+from soundtrackid.detection.base import answer
 from soundtrackid.isolators import DummyIsolator
 from soundtrackid.models import DetectionResult
 from soundtrackid.pipeline import Pipeline
@@ -101,6 +102,43 @@ def test_only_pending_cues_keep_their_audio(tmp_path):
     audio, _ = FakeLoader().load(None)
     assert rate == SR
     np.testing.assert_allclose(wav / 32767, audio[10 * SR : 15 * SR], atol=1e-4)
+
+
+class _Answering(ThrottledClient):
+    """A ThrottledClient whose "no match" is an answer kept, as ACRCloud's is."""
+
+    def detect(self, segment):
+        result = super().detect(segment)
+        result.responses.append(answer("acrcloud", segment, {"status": {"code": 1001}}))
+        return result
+
+
+def test_the_providers_answers_are_kept_also_a_resumes(tmp_path, monkeypatch):
+    """Each answer a line of responses.jsonl, at its clip's place in the film
+    (a resumed clip starts at 0 s); a resume's after the run's."""
+    analyze(
+        _pipeline(_Answering(answers=2)),
+        Path("film.mp4"),
+        "acrcloud",
+        tmp_path,
+        film={"title": "F"},
+        max_segment_duration=5.0,
+    )
+    [run_dir] = tmp_path.iterdir()
+    monkeypatch.setattr(
+        "soundtrackid.detection.build_detection_client",
+        lambda api: _Answering(answers=99),
+    )
+
+    resume(run_dir, "acrcloud")
+
+    lines = (run_dir / "responses.jsonl").read_text(encoding="utf-8").splitlines()
+    kept = [json.loads(line) for line in lines]
+    assert [(k["start"], k["end"]) for k in kept] == [
+        (start, start + 5.0) for start in (0.0, 5.0, 10.0, 15.0, 20.0, 25.0)
+    ]
+    assert all(k["provider"] == "acrcloud" for k in kept)
+    assert all(k["response"] == {"status": {"code": 1001}} for k in kept)
 
 
 def test_a_cancelled_run_leaves_no_folder(tmp_path, monkeypatch):

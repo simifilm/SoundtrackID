@@ -2,6 +2,7 @@
   "results": {
     "bindings": [
       {
+        "work": {"type": "uri", "value": "http://www.wikidata.org/entity/Q11989"},
         "workLabel": {"value": "Symphony No. 9"},
         "composerLabel": {"value": "Ludwig van Beethoven"},
         "birth": {"value": "1770-12-17T00:00:00Z"},

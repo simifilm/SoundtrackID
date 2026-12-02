@@ -1,4 +1,4 @@
-"""Film metadata lookup: TMDb → Wikidata → imdbapi.dev fallback chain."""
+"""Film metadata lookup: TMDb, with Wikidata as fallback."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from typing import Any
 
 import httpx
 
-from soundtrackid.metadata import USER_AGENT, escape_sparql_string
+from soundtrackid.metadata import USER_AGENT, escape_sparql_string, sparql_labels
 from soundtrackid.models import parse_year
 
 log = logging.getLogger(__name__)
@@ -47,8 +47,8 @@ class FilmInfo:
 
     def is_complete(self) -> bool:
         if self.media_type == "tv":
-            # A series' directors come from TMDb alone: the fallbacks would add
-            # one of them as its director.
+            # A series' directors come from TMDb alone: Wikidata would add one
+            # of them as its director.
             return all([self.title, self.year])
         return all([self.title, self.year, self.director, self.director_death_year])
 
@@ -145,9 +145,8 @@ class FilmLookup:
         title: str | None,
         year: int | None,
     ) -> FilmInfo:
-        """Fill in what `info` lacks from Wikidata, then imdbapi.dev, and the
-        given IDs last: a source's IDs are the film's own, a given one can be
-        wrong."""
+        """Fill in what `info` lacks from Wikidata, and the given IDs last: a
+        source's IDs are the film's own, a given one can be wrong."""
         if not info.is_complete():
             try:
                 wd = self._lookup_wikidata(
@@ -159,14 +158,6 @@ class FilmLookup:
                     info.merge(wd, "wikidata")
             except (httpx.HTTPError, ValueError):
                 log.warning("Wikidata film lookup failed", exc_info=True)
-
-        if not info.is_complete() and (known_imdb_id := info.imdb_id or imdb_id):
-            try:
-                im = self._lookup_imdbapi(known_imdb_id)
-                if im:
-                    info.merge(im, "imdbapi")
-            except (httpx.HTTPError, ValueError):
-                log.warning("imdbapi.dev lookup failed", exc_info=True)
 
         info.imdb_id = info.imdb_id or imdb_id
         info.tmdb_id = info.tmdb_id or tmdb_id
@@ -182,8 +173,8 @@ class FilmLookup:
         """The films that may be the one meant, for the user to choose from:
         TMDb's films of the given IDs first, then up to SEARCH_LIMIT matches of
         the title. When TMDb has none (no key, no match, unreachable), the one
-        film Wikidata and imdbapi.dev find, already looked up: its record is the
-        candidate's "film"."""
+        film Wikidata finds, already looked up: its record is the candidate's
+        "film"."""
         candidates: list[dict[str, Any]] = []
         if self._has_tmdb_creds():
             try:
@@ -375,20 +366,6 @@ class FilmLookup:
             return None
         return _parse_wikidata_film(r.json())
 
-    # ── imdbapi.dev (tertiary fallback) ──────────────────────────────────
-
-    def _lookup_imdbapi(self, imdb_id: str) -> FilmInfo | None:
-        try:
-            r = self._client.get(
-                f"https://api.imdbapi.dev/titles/{imdb_id}", timeout=8.0
-            )
-        except httpx.HTTPError:
-            log.warning("imdbapi.dev lookup failed", exc_info=True)
-            return None
-        if r.status_code != 200:
-            return None
-        return _parse_imdbapi_title(r.json())
-
 
 def lookup_film(
     imdb_id: str | None = None,
@@ -545,32 +522,6 @@ def _wd_value(binding: dict, key: str) -> str | None:
     return cell.get("value")
 
 
-def _parse_imdbapi_title(data: dict) -> FilmInfo | None:
-    if not data:
-        return None
-    info = FilmInfo()
-    info.title = data.get("primaryTitle") or data.get("originalTitle")
-    year = data.get("startYear")
-    if isinstance(year, int):
-        info.year = year
-    elif isinstance(year, str):
-        info.year = parse_year(year)
-    imdb = data.get("id")
-    if isinstance(imdb, str) and imdb.startswith("tt"):
-        info.imdb_id = imdb
-    directors = data.get("directors") or []
-    if directors:
-        first = directors[0]
-        if isinstance(first, dict):
-            info.director = first.get("displayName") or first.get("primaryName")
-            death = first.get("deathYear")
-            if isinstance(death, int):
-                info.director_death_year = death
-            elif isinstance(death, str):
-                info.director_death_year = parse_year(death)
-    return info
-
-
 def _sparql_film_by_imdb(imdb_id: str) -> str:
     return f"""
 SELECT ?filmLabel ?pubdate ?director ?directorLabel ?death ?imdb WHERE {{
@@ -581,21 +532,21 @@ SELECT ?filmLabel ?pubdate ?director ?directorLabel ?death ?imdb WHERE {{
     OPTIONAL {{ ?director wdt:P570 ?death. }}
   }}
   OPTIONAL {{ ?film wdt:P345 ?imdb. }}
-  SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en". }}
+  SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en,mul". }}
 }}
 LIMIT 1
 """.strip()
 
 
 def _sparql_film_by_title(title: str, year: int | None) -> str:
-    safe_title = escape_sparql_string(title)
     year_clause = ""
     if year:
         year_clause = f"FILTER(YEAR(?pubdate) = {year})"
     return f"""
 SELECT ?filmLabel ?pubdate ?director ?directorLabel ?death ?imdb WHERE {{
+  VALUES ?title {{ {sparql_labels(title)} }}
   ?film wdt:P31/wdt:P279* wd:Q11424;
-        rdfs:label "{safe_title}"@en.
+        rdfs:label ?title.
   OPTIONAL {{ ?film wdt:P577 ?pubdate. }}
   {year_clause}
   OPTIONAL {{
@@ -603,7 +554,7 @@ SELECT ?filmLabel ?pubdate ?director ?directorLabel ?death ?imdb WHERE {{
     OPTIONAL {{ ?director wdt:P570 ?death. }}
   }}
   OPTIONAL {{ ?film wdt:P345 ?imdb. }}
-  SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en". }}
+  SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en,mul". }}
 }}
 LIMIT 1
 """.strip()

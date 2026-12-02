@@ -10,6 +10,7 @@ from soundtrackid.detection import (
     RateLimitError,
     build_detection_client,
 )
+from soundtrackid.detection.base import answer
 from soundtrackid.detection.ensemble import _consensus_from_votes, _normalize_title
 from soundtrackid.models import DetectionResult, MusicSegment
 
@@ -218,6 +219,34 @@ def test_ensemble_survives_a_raising_provider():
     audd_vote = next(v for v in res.metadata["votes"] if v["provider"] == "audd")
     assert audd_vote["matched"] is False
     assert "quota" in (audd_vote["error"] or "")
+
+
+def test_ensemble_keeps_each_providers_answers_in_priority_order():
+    """Also one with no match, for the run's responses.jsonl; a provider that
+    failed gave none."""
+
+    class Answering(BaseMusicDetectionClient):
+        def __init__(self, name, title):
+            self.name, self.title = name, title
+
+        def detect(self, segment):
+            kept = [answer(self.name, segment, {"title": self.title})]
+            return DetectionResult(segment, self.title, None, responses=kept)
+
+    ens = EnsembleDetectionClient(
+        [
+            ("acrcloud", Answering("acrcloud", "Abyss")),
+            ("shazam", Answering("shazam", None)),
+            ("audd", _FakeClient(None, raises=True)),
+        ]
+    )
+
+    res = ens.detect(_segment())
+
+    assert [(r["provider"], r["response"]) for r in res.responses] == [
+        ("acrcloud", {"title": "Abyss"}),
+        ("shazam", {"title": None}),
+    ]
 
 
 @pytest.mark.parametrize(

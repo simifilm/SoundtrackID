@@ -9,13 +9,15 @@ import httpx
 import pytest
 
 from soundtrackid.metadata import USER_AGENT, music
-from soundtrackid.metadata.music import MusicLookup
+from soundtrackid.metadata.music import LookupFailed, MusicLookup
 from tests.metadata.mock_http import mock_client
 
 FIXTURES = Path(__file__).parent / "fixtures"
 MB = "musicbrainz.org/ws/2"
 WIKIDATA = "query.wikidata.org/sparql"
 ISRC = "DEAAA0000001"
+ISWC = "T-000.000.001-0"
+WORK_ID = "10c1a66a-8166-32ec-a00f-540f111ce7a3"  # mb_work_with_composer.json
 BEETHOVEN_ID = "1f9df192-a621-4f54-8850-2c5373b7eac9"
 BEETHOVEN = {"type": "Person", "life-span": {"begin": "1770-12-17", "end": "1827"}}
 NO_ROWS = {"results": {"bindings": []}}
@@ -41,7 +43,7 @@ def _isrc_chain(artist=BEETHOVEN) -> dict:
         f"{MB}/recording/rec1": {
             "relations": [{"type": "performance", "work": {"id": "work1"}}]
         },
-        f"{MB}/work/work1": load("mb_work_with_composer.json"),
+        f"{MB}/work/work1": {**load("mb_work_with_composer.json"), "iswcs": [ISWC]},
         f"{MB}/artist/{BEETHOVEN_ID}": artist,
     }
 
@@ -74,6 +76,8 @@ def test_isrc_chain_resolves_the_composer():
     assert info.composer == "Ludwig van Beethoven"
     assert (info.composer_birth_year, info.composer_death_year) == (1770, 1827)
     assert info.work_title == "Symphony no. 5 in C minor, op. 67"
+    assert info.work_url == f"https://musicbrainz.org/work/{WORK_ID}"
+    assert info.iswcs == [ISWC]
     assert info.composer_match == "isrc"
     assert info.original_year == 1808
     assert info.sources == ["musicbrainz", "wikidata"]
@@ -116,14 +120,71 @@ def test_musicbrainz_calls_wait_a_second_apart(sleeps):
     assert len(sleeps) == 3 and all(0.9 < s <= 1.0 for s in sleeps)
 
 
-def test_musicbrainz_503_is_retried_once(sleeps):
-    answers = iter([503, {"recordings": [{"id": "rec1"}]}])
+def test_a_busy_musicbrainz_is_asked_again_after_growing_pauses(sleeps):
+    answers = iter([503, 503, {"recordings": [{"id": "rec1"}]}])
     routes = {**_isrc_chain(), f"{MB}/isrc/{ISRC}": lambda request: next(answers)}
     client, _ = mock_client(routes)
     info = MusicLookup(client).lookup_composer(isrc=ISRC)
 
     assert info.composer == "Ludwig van Beethoven"
-    assert 1.5 in sleeps  # backed off before the retry
+    # Backed off before each retry; the shorter waits are the 1 request/s.
+    assert [s for s in sleeps if s > 1] == [2.0, 5.0]
+
+
+def test_a_service_asking_to_wait_is_waited_for(sleeps):
+    answers = iter([httpx.Response(429, headers={"retry-after": "30"}), NO_ROWS])
+    routes = {**_isrc_chain(), WIKIDATA: lambda request: next(answers)}
+    client, _ = mock_client(routes)
+    info = MusicLookup(client).lookup_composer(
+        isrc=ISRC, title="Symphony No. 5", artist="X"
+    )
+
+    assert info.composer == "Ludwig van Beethoven"
+    assert 30.0 in sleeps
+
+
+def test_musicbrainz_busy_for_good_fails_the_lookup_and_says_why(sleeps):
+    """Not "nothing found", and no fallback to the work by title, which would
+    hide the failure behind a less certain match."""
+    client, requests = mock_client({**_isrc_chain(), f"{MB}/isrc/{ISRC}": 503})
+
+    with pytest.raises(
+        LookupFailed, match=r"^MusicBrainz is busy \(HTTP 503\), also after 3 retries$"
+    ):
+        MusicLookup(client).lookup_composer(
+            isrc=ISRC, title="Symphony No. 5", artist="Ludwig van Beethoven"
+        )
+
+    assert [r.url.path for r in requests] == [f"/ws/2/isrc/{ISRC}"] * 4
+    assert [s for s in sleeps if s > 1] == [2.0, 5.0, 10.0]
+
+
+@pytest.mark.parametrize(
+    "answer, why",
+    [
+        (
+            httpx.ConnectError("down"),
+            r"MusicBrainz did not answer \(ConnectError\), also after 3 retries",
+        ),
+        (502, r"MusicBrainz failed \(HTTP 502\), also after 3 retries"),
+        (400, r"MusicBrainz refused the request \(HTTP 400\)"),
+    ],
+    ids=["network-down", "server-error", "refused"],
+)
+def test_a_failed_request_fails_the_lookup(answer, why):
+    client, _ = mock_client({f"{MB}/isrc/{ISRC}": answer})
+
+    with pytest.raises(LookupFailed, match=why):
+        MusicLookup(client).lookup_composer(isrc=ISRC)
+
+
+def test_a_failed_wikidata_query_fails_the_lookup():
+    client, _ = mock_client({**_isrc_chain(), WIKIDATA: 503})
+
+    with pytest.raises(LookupFailed, match=r"^Wikidata is busy \(HTTP 503\)"):
+        MusicLookup(client).lookup_composer(
+            isrc=ISRC, title="Symphony No. 5", artist="X"
+        )
 
 
 def test_unknown_isrc_falls_back_to_the_work_by_title():
@@ -188,11 +249,32 @@ def test_death_year_from_wikidata_when_musicbrainz_lacks_it():
     assert f'wdt:P434 "{BEETHOVEN_ID}"' in wikidata.url.params["query"]
 
 
-@pytest.mark.parametrize(
-    "answer", [404, httpx.ConnectError("down")], ids=["not-found", "network-down"]
-)
-def test_nothing_found_gives_none(answer):
-    routes = {f"{MB}/isrc/{ISRC}": answer, f"{MB}/work": answer, WIKIDATA: answer}
+def test_the_wikidata_page_of_each_isrc_wikidata_has():
+    """Few ISRCs are on Wikidata: those that aren't get no page."""
+    item = "http://www.wikidata.org/entity/Q108874415"
+    rows = {
+        "results": {"bindings": [{"isrc": {"value": "USSM1"}, "item": {"value": item}}]}
+    }
+    client, requests = mock_client({WIKIDATA: rows})
+
+    pages = MusicLookup(client).isrc_wikidata(["ussm1 ", "USSM2", "USSM1"])
+
+    assert pages == {"USSM1": "https://www.wikidata.org/wiki/Q108874415"}
+    [request] = requests
+    query = request.url.params["query"]
+    assert 'VALUES ?isrc { "USSM1" "USSM2" }' in query
+    assert "?item wdt:P1243 ?isrc" in query
+
+
+def test_no_isrcs_no_wikidata_query():
+    client, requests = mock_client({})
+
+    assert MusicLookup(client).isrc_wikidata([]) == {}
+    assert requests == []
+
+
+def test_nothing_found_gives_none():
+    routes = {f"{MB}/work": {"works": []}, WIKIDATA: NO_ROWS}  # the ISRC: 404
     client, _ = mock_client(routes)
     info = MusicLookup(client).lookup_composer(
         isrc=ISRC, title="Untitled", artist="Nobody"

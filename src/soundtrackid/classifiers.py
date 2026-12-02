@@ -14,11 +14,12 @@ class BaseClassifier(ABC):
     window_duration: float
 
     @abstractmethod
-    def classify(self, chunk: AudioChunk) -> tuple[float, NDArray[np.float32]]:
-        """How likely `chunk` is music, and the probability of each of `labels`.
+    def classify(self, chunk: AudioChunk) -> NDArray[np.float32]:
+        """The probability of each of `labels` for `chunk`.
 
-        Whether that is music enough is the run's call (its threshold), so
-        runs at different thresholds can share the loaded model.
+        Which classes are music, and whether that is music enough, is the run's
+        call (its music labels and threshold), so runs with different ones can
+        share the loaded model.
         """
         ...
 
@@ -37,11 +38,7 @@ class OnnxClassifier(BaseClassifier):
     # exactly _MAX_LENGTH frames: no padding, no truncation.
     window_duration = (_MAX_LENGTH - 1) * _HOP_LENGTH / _SAMPLE_RATE
 
-    def __init__(
-        self,
-        model_dir: str,
-        music_labels: list[str] | None = None,
-    ):
+    def __init__(self, model_dir: str):
         try:
             import onnxruntime as ort
         except ImportError as e:
@@ -50,7 +47,6 @@ class OnnxClassifier(BaseClassifier):
                 "Install with: pip install onnxruntime"
             ) from e
 
-        self.music_labels = music_labels or ["Music"]
         self.session = ort.InferenceSession(
             f"{model_dir}/model.onnx",
             providers=["CPUExecutionProvider"],
@@ -60,10 +56,6 @@ class OnnxClassifier(BaseClassifier):
         import pathlib
 
         cfg = json.loads((pathlib.Path(model_dir) / "config.json").read_text())
-        label2id = cfg.get("label2id", {})
-        self.music_indices = [
-            int(label2id[label]) for label in self.music_labels if label in label2id
-        ]
         id2label = cfg.get("id2label", {})
         self.labels = [id2label[str(i)] for i in range(len(id2label))]
 
@@ -97,12 +89,12 @@ class OnnxClassifier(BaseClassifier):
         log_mel = (log_mel - self._MEAN) / (self._STD * 2)
         return log_mel[np.newaxis].astype(np.float32)  # (1, 1024, 128)
 
-    def classify(self, chunk: AudioChunk) -> tuple[float, NDArray[np.float32]]:
+    def classify(self, chunk: AudioChunk) -> NDArray[np.float32]:
         features = self._extract_features(chunk.data, chunk.sample_rate)
         logits = np.asarray(self.session.run(None, {"input_values": features})[0])
         exp = np.exp(logits - logits.max(axis=-1, keepdims=True))
         probs = exp / exp.sum(axis=-1, keepdims=True)
-        return float(probs[0, self.music_indices].sum()), probs[0]
+        return probs[0]
 
 
 class HuggingFaceClassifier(BaseClassifier):
@@ -115,7 +107,6 @@ class HuggingFaceClassifier(BaseClassifier):
     def __init__(
         self,
         model_id: str = "MIT/ast-finetuned-audioset-10-10-0.4593",
-        music_labels: list[str] | None = None,
         device: str = "cpu",
     ):
         try:  # the 'hf' extras, which the type check doesn't install
@@ -131,7 +122,6 @@ class HuggingFaceClassifier(BaseClassifier):
             ) from e
 
         self.model_id = model_id
-        self.music_labels = music_labels or ["Music"]
         self.device = device
         self._torch = torch
 
@@ -141,17 +131,10 @@ class HuggingFaceClassifier(BaseClassifier):
         )
         self.model.eval()
 
-        # Build label -> index mapping
-        self.label2id = self.model.config.label2id
-        self.music_indices = [
-            self.label2id[label]
-            for label in self.music_labels
-            if label in self.label2id
-        ]
         id2label = self.model.config.id2label
         self.labels = [id2label[i] for i in range(len(id2label))]
 
-    def classify(self, chunk: AudioChunk) -> tuple[float, NDArray[np.float32]]:
+    def classify(self, chunk: AudioChunk) -> NDArray[np.float32]:
         # Resample if needed (most models expect 16kHz)
         audio = self._resample(
             chunk.data, chunk.sample_rate, self.processor.sampling_rate
@@ -167,8 +150,7 @@ class HuggingFaceClassifier(BaseClassifier):
             logits = self.model(**inputs).logits
             probs = self._torch.softmax(logits, dim=-1)
 
-        # Sum probabilities of music-related labels
-        return probs[0, self.music_indices].sum().item(), probs[0].cpu().numpy()
+        return probs[0].cpu().numpy()
 
     def _resample(self, audio: np.ndarray, orig_sr: int, target_sr: int) -> np.ndarray:
         """Resample audio to target sample rate."""
@@ -189,5 +171,5 @@ def load_classifier(hf: bool = False) -> BaseClassifier:
     or the HuggingFace original when `hf` asks for it or the export is missing.
     The installed app bundles only the export."""
     if not paths.FROZEN and (hf or not paths.MODEL_DIR.exists()):
-        return HuggingFaceClassifier(music_labels=["Music"])
-    return OnnxClassifier(model_dir=str(paths.MODEL_DIR), music_labels=["Music"])
+        return HuggingFaceClassifier()
+    return OnnxClassifier(model_dir=str(paths.MODEL_DIR))

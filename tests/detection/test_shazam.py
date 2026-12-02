@@ -63,6 +63,16 @@ def test_shazamkit_genuine_no_match_is_trusted_no_fallback():
     fb.assert_not_called()
 
 
+def test_shazamkit_answer_is_kept_as_given():
+    """For the run's responses.jsonl."""
+    payload = {"title": "Song", "artist": "Band", "shazamID": "123"}
+    with patch("subprocess.run", return_value=_run_returning(json.dumps(payload))):
+        r = _client().detect(_segment())
+    [kept] = r.responses
+    assert (kept["provider"], kept["start"], kept["end"]) == ("shazam", 0.0, 1.0)
+    assert kept["response"] == payload
+
+
 # ── Fallback to shazamio ───────────────────────────────────────────────────
 
 
@@ -226,6 +236,21 @@ def test_shazamio_answers(shazam_api, answers, title):
 
     assert ShazamDetectionClient().detect(_music()).title == title
     assert len(sent) == len(answers)
+
+
+@pytest.mark.parametrize("answer", [NO_MATCH, MATCH], ids=["no match", "match"])
+def test_shazamkits_and_shazamios_answers_are_kept_as_given(shazam_api, answer):
+    """ShazamKit unavailable (202), shazamio is asked too: both answers are
+    kept, in that order, for the run's responses.jsonl."""
+    answers, _ = shazam_api
+    answers.append(answer)
+    unavailable = {"error": "no entitlement", "code": 202}
+
+    with patch("subprocess.run", return_value=_run_returning(json.dumps(unavailable))):
+        r = _client().detect(_music())
+
+    assert [k["response"] for k in r.responses] == [unavailable, answer[1]]
+    assert {k["provider"] for k in r.responses} == {"shazam"}
 
 
 def test_shazamio_listens_to_12_s_of_a_longer_clip(shazam_api):

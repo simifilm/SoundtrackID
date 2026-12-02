@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from soundtrackid.batches import Batch
-from soundtrackid.defaults import DEFAULT_API
+from soundtrackid.defaults import DEFAULT_API, MUSIC_LABELS
 from soundtrackid.results import MATCH_KEYS, alternatives, match_fields
 from soundtrackid.runs import Run
 
@@ -65,6 +65,7 @@ def analyze(
             container_tags=film,
         )
         output.video_name = run.name
+        run.add_responses(output.responses)
         results = output.to_dict()
         for cue in results["cues"]:
             clip = output.pending_audio.get(cue["segment_id"])
@@ -93,7 +94,8 @@ def analyze(
 
 def pipeline_for(classifier, settings: dict[str, Any]):
     """The pipeline that analyzes with `settings`, as a batch saves them
-    (Batch.create)."""
+    (Batch.create). Those of a batch made before music labels could be chosen
+    have none: it keeps the default."""
     from soundtrackid.pipeline import build_pipeline
 
     return build_pipeline(
@@ -104,6 +106,7 @@ def pipeline_for(classifier, settings: dict[str, Any]):
         window=settings["window"],
         bridge_gap=settings["bridge_gap"],
         isolation=settings["isolation"],
+        music_labels=settings.get("music_labels", MUSIC_LABELS),
     )
 
 
@@ -247,6 +250,11 @@ def resume(
         except Exception:
             log.exception("Identifying %s failed", cue.get("segment_id"))
             continue  # stays pending: a later resume tries again
+        if det.responses:
+            # The clip starts at 0 s: its answers say where it is in the film.
+            start, end = cue["start"], cue["start"] + cue["duration"]
+            at = {"start": round(start, 3), "end": round(end, 3)}
+            run.add_responses([r | at for r in det.responses])
         if det.title:
             fields = match_fields(det)
             cue.update(fields, alternatives=alternatives([fields]))

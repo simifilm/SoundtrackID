@@ -65,6 +65,9 @@ class DetectionResult:
     provider: str = "shazam"
     metadata: dict[str, Any] = field(default_factory=dict)
     skipped: bool = False  # not identified: the provider didn't answer (limit, error)
+    # What the provider(s) answered, as they answered it (detection.base.answer),
+    # which the run keeps (runs.Run.add_responses).
+    responses: list[dict[str, Any]] = field(default_factory=list)
 
 
 def parse_year(value: Any) -> int | None:

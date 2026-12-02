@@ -34,8 +34,8 @@ class FakeLoader:
 
 
 class FakeClassifier:
-    """Only the windows starting at `music_starts` are music: they score 0.6,
-    the others 0.05."""
+    """Only the windows starting at `music_starts` are music: they score 0.6 as
+    "Music", the others 0.05 (and 0.9 as "Speech")."""
 
     labels = LABELS
     window_duration = 10.0
@@ -45,11 +45,10 @@ class FakeClassifier:
 
     def classify(self, chunk):
         is_music = chunk.start_time in self.music_starts
-        probs = np.array(
+        return np.array(
             [0.3, 0.6, 0.06, 0.04] if is_music else [0.9, 0.05, 0.03, 0.02],
             dtype=np.float32,
         )
-        return float(probs[1]), probs
 
 
 class NoMatchClient:

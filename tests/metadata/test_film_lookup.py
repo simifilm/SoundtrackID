@@ -1,4 +1,4 @@
-"""Tests for the film lookup chain TMDb → Wikidata → imdbapi.dev, over a fake API."""
+"""Tests for the film lookup chain TMDb → Wikidata, over a fake API."""
 
 import json
 from pathlib import Path
@@ -12,7 +12,6 @@ from tests.metadata.mock_http import mock_client
 FIXTURES = Path(__file__).parent / "fixtures"
 TMDB = "api.themoviedb.org"
 WIKIDATA = "query.wikidata.org/sparql"
-IMDBAPI = "api.imdbapi.dev/titles/tt0043014"
 
 SUNSET_BOULEVARD = {
     "title": "Sunset Boulevard",
@@ -48,7 +47,7 @@ def test_tmdb_alone_completes_the_film():
     info = FilmLookup(client, tmdb_bearer_token="tok").lookup(imdb_id="tt0043014")
 
     assert info.to_dict() == {**SUNSET_BOULEVARD, "sources": ["tmdb"]}
-    # Complete after TMDb, so the fallbacks are never asked
+    # Complete after TMDb, so Wikidata is never asked
     assert _hosts(requests) == {TMDB}
     for r in requests:
         assert r.headers["authorization"] == "Bearer tok"
@@ -103,31 +102,9 @@ def test_wikidata_fills_only_what_tmdb_lacks():
     assert info.to_dict() == {**SUNSET_BOULEVARD, "sources": ["tmdb", "wikidata"]}
 
 
-def test_imdbapi_is_the_last_resort():
-    client, _ = mock_client(
-        {
-            f"{TMDB}/3/find/tt0043014": 500,
-            WIKIDATA: {"results": {"bindings": []}},
-            IMDBAPI: load("imdbapi_title.json"),
-        }
-    )
-    info = FilmLookup(client, tmdb_bearer_token="tok").lookup(imdb_id="tt0043014")
-
-    assert info.to_dict() == {
-        **SUNSET_BOULEVARD,
-        "tmdb_id": None,
-        "media_type": None,
-        "sources": ["imdbapi"],
-    }
-
-
 def test_network_errors_leave_only_the_given_ids():
     down = httpx.ConnectError("down")
-    routes = {
-        f"{TMDB}/3/find/tt0043014": down,
-        WIKIDATA: down,
-        IMDBAPI: down,
-    }
+    routes = {f"{TMDB}/3/find/tt0043014": down, WIKIDATA: down}
     client, requests = mock_client(routes)
     info = FilmLookup(client, tmdb_bearer_token="tok").lookup(imdb_id="tt0043014")
 
@@ -136,7 +113,8 @@ def test_network_errors_leave_only_the_given_ids():
         "imdb_id": "tt0043014",
         "sources": [],
     }
-    assert _hosts(requests) == {TMDB, "query.wikidata.org", "api.imdbapi.dev"}
+    # TMDb and Wikidata are the only sources
+    assert _hosts(requests) == {TMDB, "query.wikidata.org"}
 
 
 def test_a_wrong_tmdb_id_falls_back_to_the_title():
@@ -152,7 +130,7 @@ def test_a_wrong_tmdb_id_falls_back_to_the_title():
 
 
 def test_the_films_own_imdb_id_beats_a_wrong_one():
-    """Also for the fallbacks, asked about the film TMDb found, not another one."""
+    """Also for Wikidata, asked about the film TMDb found, not another one."""
     client, requests = mock_client(
         {**_tmdb_routes(deathday=None), WIKIDATA: load("wikidata_film.json")}
     )
@@ -287,8 +265,8 @@ def test_a_series_is_found_by_its_imdb_id():
     info = FilmLookup(client, tmdb_bearer_token="tok").lookup(imdb_id="tt0903747")
 
     assert info.to_dict() == BREAKING_BAD
-    # Complete without a director's death year, so the fallbacks, which would
-    # add one of the directors, are never asked
+    # Complete without a director's death year, so Wikidata, which would add
+    # one of the directors, is never asked
     assert _hosts(requests) == {TMDB}
 
 

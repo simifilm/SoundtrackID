@@ -27,11 +27,8 @@ class TestHuggingFaceClassifier:
 
         # Set required attributes
         classifier.model_id = "test-model"
-        classifier.music_labels = ["Music"]
         classifier.device = "cpu"
         classifier._torch = mock_torch
-        classifier.label2id = {"Music": 0, "Speech": 1, "Silence": 2}
-        classifier.music_indices = [0]
 
         # Mock processor
         classifier.processor = MagicMock()
@@ -42,8 +39,9 @@ class TestHuggingFaceClassifier:
 
         return classifier, mock_torch
 
-    def test_classify_returns_the_music_labels_probability(self, mock_classifier):
-        """Whether that is music is the run's call (its threshold)."""
+    def test_classify_returns_the_probability_of_each_class(self, mock_classifier):
+        """Which classes are music, and whether enough, is the run's call (its
+        music labels and threshold)."""
         classifier, mock_torch = mock_classifier
 
         # Set up mock inputs
@@ -51,11 +49,12 @@ class TestHuggingFaceClassifier:
         mock_inputs["input_values"].to = MagicMock(return_value=MagicMock())
         classifier.processor.return_value = mock_inputs
 
-        # Set up softmax to return high probability for music
+        # Set up softmax to return the probabilities of three classes
+        expected = np.array([0.8, 0.15, 0.05], dtype=np.float32)
         mock_probs = MagicMock()
-        mock_prob_slice = MagicMock()
-        mock_prob_slice.sum.return_value.item.return_value = 0.8
-        mock_probs.__getitem__ = MagicMock(return_value=mock_prob_slice)
+        mock_probs.__getitem__.return_value.cpu.return_value.numpy.return_value = (
+            expected
+        )
         mock_torch.softmax.return_value = mock_probs
 
         # Mock _resample
@@ -68,9 +67,10 @@ class TestHuggingFaceClassifier:
             sample_rate=16000,
         )
 
-        music, _ = classifier.classify(chunk)
+        probs = classifier.classify(chunk)
 
-        assert music == 0.8
+        assert probs is expected
+        mock_probs.__getitem__.assert_called_once_with(0)
 
     def test_resample_same_rate(self, mock_classifier):
         """Test _resample returns audio unchanged when rates match."""
@@ -112,8 +112,7 @@ class TestHuggingFaceClassifierIntegration:
 
         classifier = HuggingFaceClassifier()
         assert classifier.model is not None
-        assert len(classifier.label2id) > 0
-        assert "Music" in classifier.label2id
+        assert "Music" in classifier.labels
 
     def test_classify_real_audio(self):
         """Test classification of 10 s of audio with the real model."""
@@ -124,9 +123,7 @@ class TestHuggingFaceClassifierIntegration:
         t = np.arange(10 * sr) / sr
         audio = (0.5 * np.sin(2 * np.pi * 440 * t)).astype(np.float32)
 
-        classifier = HuggingFaceClassifier(
-            music_labels=["Music", "Musical instrument", "Singing", "Background music"],
-        )
+        classifier = HuggingFaceClassifier()
 
         chunk = AudioChunk(
             data=audio,
@@ -135,10 +132,10 @@ class TestHuggingFaceClassifierIntegration:
             sample_rate=sr,
         )
 
-        music, probs = classifier.classify(chunk)
+        probs = classifier.classify(chunk)
 
-        assert music > 0.0
         assert len(probs) == len(classifier.labels)
+        assert probs.sum() == pytest.approx(1.0, abs=1e-4)
 
 
 def test_the_onnx_export_is_used_unless_hf_is_asked_for_or_it_is_missing(
@@ -151,12 +148,12 @@ def test_the_onnx_export_is_used_unless_hf_is_asked_for_or_it_is_missing(
     monkeypatch.setattr(
         classifiers,
         "OnnxClassifier",
-        lambda model_dir, music_labels: built.append(("onnx", model_dir)),
+        lambda model_dir: built.append(("onnx", model_dir)),
     )
     monkeypatch.setattr(
         classifiers,
         "HuggingFaceClassifier",
-        lambda music_labels: built.append(("hf",)),
+        lambda: built.append(("hf",)),
     )
     monkeypatch.setattr(paths, "MODEL_DIR", tmp_path)
 

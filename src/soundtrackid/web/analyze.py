@@ -24,6 +24,7 @@ from soundtrackid.defaults import (
     CLASSIFICATION_HOP_S,
     DEFAULT_API,
     MAX_SEGMENT_S,
+    MUSIC_LABELS,
     MUSIC_THRESHOLD,
 )
 from soundtrackid.web import data, jobs
@@ -80,7 +81,13 @@ def get_classifier():
     return _classifier
 
 
-def _build_pipeline(threshold: float, api: str, bridge_gap: float, hop: float):
+def _build_pipeline(
+    threshold: float,
+    api: str,
+    bridge_gap: float,
+    hop: float,
+    music_labels: list[str],
+):
     from soundtrackid.pipeline import build_pipeline
 
     return build_pipeline(
@@ -89,7 +96,15 @@ def _build_pipeline(threshold: float, api: str, bridge_gap: float, hop: float):
         threshold=threshold,
         hop=hop,
         bridge_gap=bridge_gap,
+        music_labels=music_labels,
     )
+
+
+@router.get("/classifier/labels")
+def classifier_labels() -> dict:
+    """The classes the music classifier tells apart, in its order, for the page
+    to choose a run's music labels from."""
+    return {"labels": get_classifier().labels}
 
 
 @router.post("/identify")
@@ -187,11 +202,14 @@ async def analyze(
     bridge_gap: float = Form(BRIDGE_GAP_S),
     hop: float = Form(CLASSIFICATION_HOP_S),
     max_segment: float = Form(MAX_SEGMENT_S),  # 0: each whole
+    music_labels: str = Form(json.dumps(MUSIC_LABELS)),  # a JSON list
 ) -> dict:
     """Analyze a staged upload, as a job.
 
     `staging_id` references a file staged by /identify; `film` carries the
-    user-confirmed metadata.
+    user-confirmed metadata. `music_labels` are the classifier's classes
+    (/classifier/labels) whose probabilities make a window's music score; JSON,
+    as some have a comma in their name.
     """
     [video] = _take_staged([staging_id])
 
@@ -208,6 +226,7 @@ async def analyze(
         max_segment_duration=max_segment or None,
         api=api,
         film_override=film_override,
+        music_labels=json.loads(music_labels),
     )
 
 
@@ -219,6 +238,7 @@ async def rerun(
     bridge_gap: float = Form(BRIDGE_GAP_S),
     hop: float = Form(CLASSIFICATION_HOP_S),
     max_segment: float = Form(MAX_SEGMENT_S),  # 0: each whole
+    music_labels: str = Form(json.dumps(MUSIC_LABELS)),  # a JSON list, as /analyze
 ) -> dict:
     """Analyze a run's stored source video again with new settings, as a new run
     and a job.
@@ -249,6 +269,7 @@ async def rerun(
         max_segment_duration=max_segment or None,
         api=api,
         film_override=results.get("film"),
+        music_labels=json.loads(music_labels),
     )
 
 
@@ -260,6 +281,7 @@ def _start_analysis(
     max_segment_duration: float | None,
     api: str,
     film_override: dict | None,
+    music_labels: list[str],
 ) -> dict:
     """Analyze `video` as a job; returns {"job_id": its ID}.
 
@@ -274,6 +296,7 @@ def _start_analysis(
                 api=api,
                 bridge_gap=bridge_gap,
                 hop=hop,
+                music_labels=music_labels,
             )
             return analysis.analyze(
                 pipeline,
@@ -301,6 +324,7 @@ async def start_batch(
     bridge_gap: float = Form(BRIDGE_GAP_S),
     hop: float = Form(CLASSIFICATION_HOP_S),
     max_segment: float = Form(MAX_SEGMENT_S),  # 0: each whole
+    music_labels: str = Form(json.dumps(MUSIC_LABELS)),  # a JSON list, as /analyze
 ) -> dict:
     """Analyze several staged uploads one after another as a batch, as a job.
 
@@ -324,6 +348,7 @@ async def start_batch(
         "classifier": "hf" if os.environ.get("FIWI_HF") else "onnx",
         "api": api,
         "threshold": threshold,
+        "music_labels": json.loads(music_labels),
         "hop": hop,
         "window": None,
         "bridge_gap": bridge_gap,

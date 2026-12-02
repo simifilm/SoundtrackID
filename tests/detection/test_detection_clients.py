@@ -132,6 +132,17 @@ def test_acrcloud_no_match_is_empty(monkeypatch, fixture):
 
 
 @pytest.mark.parametrize(
+    "fixture", ["acrcloud_match.json", "acrcloud_no_match.json", "acrcloud_mute.json"]
+)
+def test_acrcloud_answer_is_kept_as_given(monkeypatch, fixture):
+    """All of it, also when it is no match, for the run's responses.jsonl."""
+    r, _ = _acr_detect(monkeypatch, load(fixture))
+    [kept] = r.responses
+    assert (kept["provider"], kept["start"], kept["end"]) == ("acrcloud", 0.0, 3.0)
+    assert kept["response"] == json.loads(load(fixture))
+
+
+@pytest.mark.parametrize(
     "response, code",
     [
         (load("acrcloud_invalid_signature.json"), 3014),
@@ -261,6 +272,18 @@ def test_audd_sends_token_and_wav(monkeypatch):
 def test_audd_no_match_is_empty(monkeypatch, fixture):
     r, _ = _audd_detect(monkeypatch, json.loads(load(fixture)))
     assert r.title is None and r.provider == "audd"
+
+
+@pytest.mark.parametrize(
+    "fixture",
+    ["audd_match.json", "audd_no_match.json", "audd_fingerprint_error.json"],
+)
+def test_audd_answer_is_kept_as_given(monkeypatch, fixture):
+    """All of it, also when it is no match, for the run's responses.jsonl."""
+    r, _ = _audd_detect(monkeypatch, json.loads(load(fixture)))
+    [kept] = r.responses
+    assert (kept["provider"], kept["start"], kept["end"]) == ("audd", 0.0, 3.0)
+    assert kept["response"] == json.loads(load(fixture))
 
 
 def test_audd_rejected_token_says_so(monkeypatch):

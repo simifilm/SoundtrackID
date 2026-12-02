@@ -290,6 +290,7 @@ footer a { color: inherit; }
 .fc-id-link:hover { color: #4c1d95; }
 .fc-id-link:not([href]) { display: none; }
 #fc-status { display: block; min-height: 1.1em; margin: 0.75rem 0 0; font-size: 0.8rem; color: #6b7280; }
+#fc-add { margin-right: auto; }   /* apart from Cancel and Start, at the left */
 .fc-actions { display: flex; gap: 0.6rem; justify-content: flex-end; margin-top: 0.75rem; flex-wrap: wrap; }
 .fc-actions[hidden], .steps[hidden] { display: none; }
 
@@ -346,13 +347,13 @@ footer a { color: inherit; }
 
 /* Choosing among the films found online. margin: auto centres the dialog,
    which the reset at the top of this file would otherwise pin to the corner. */
-#film-choose, #song-choose {
+#film-choose, #song-choose, #music-classes {
   margin: auto; width: min(560px, calc(100vw - 2rem)); max-height: calc(100vh - 4rem); overflow: auto;
   background: #ffffff; color: #1e1b4b; border: 1px solid #ddd6fe; border-radius: 12px; padding: 1.25rem 1.5rem;
   box-shadow: 0 8px 32px rgba(76,29,149,0.18);
 }
-#film-choose::backdrop, #song-choose::backdrop { background: rgba(30,27,75,0.35); }
-#film-choose h3, #song-choose h3 { margin: 0 0 0.75rem; color: #4c1d95; font-size: 1.05rem; }
+#film-choose::backdrop, #song-choose::backdrop, #music-classes::backdrop { background: rgba(30,27,75,0.35); }
+#film-choose h3, #song-choose h3, #music-classes h3 { margin: 0 0 0.75rem; color: #4c1d95; font-size: 1.05rem; }
 #fc-candidates { list-style: none; display: flex; flex-direction: column; gap: 0.5rem; }
 .fc-candidate {
   display: flex; gap: 0.75rem; width: 100%; padding: 0.6rem; text-align: left; font: inherit; color: inherit;
@@ -399,6 +400,22 @@ footer a { color: inherit; }
 .sc-typed .sc-button { padding: 0.5rem 0.9rem; }
 .sc-none { margin: 0.75rem 0; color: #6b7280; font-size: 0.85rem; }
 #sc-status { display: block; min-height: 1.1em; margin-top: 0.75rem; font-size: 0.8rem; color: #6b7280; }
+
+/* Choosing the music classes: a filter over a scrolling list of checkboxes. */
+.mc-hint { margin: 0 0 0.75rem; color: #6b7280; font-size: 0.8rem; line-height: 1.4; }
+#mc-filter {
+  width: 100%; border: 1px solid #ddd6fe; border-radius: 7px; padding: 0.45rem 0.6rem;
+  font-size: 0.9rem; color: #1f2937;
+}
+#mc-filter:focus { outline: none; border-color: #a78bfa; box-shadow: 0 0 0 3px rgba(124,58,237,0.12); }
+#mc-list {
+  list-style: none; margin-top: 0.6rem; height: 18rem; overflow-y: auto;
+  border: 1px solid #ede9fe; border-radius: 8px; padding: 0.4rem 0.6rem;
+}
+#mc-list label { display: flex; align-items: center; gap: 0.4rem; padding: 0.15rem 0; font-size: 0.85rem; cursor: pointer; }
+#mc-list input { margin: 0; }
+#mc-status { display: block; min-height: 1.1em; margin-top: 0.5rem; font-size: 0.8rem; color: #6b7280; }
+#opt-music-classes { align-self: flex-start; }
 
 /* Anachronism marking + hide-toggle. */
 #results-toolbar { display: flex; align-items: center; gap: 1rem; margin: 0.75rem 0; flex-wrap: wrap; }
@@ -533,6 +550,11 @@ tr.cue-detail td { background: #faf8ff; border-bottom: 1px solid #e9e5ff; paddin
 }
 .author-clock .author-death { color: #6d28d9; font-weight: 600; }
 .detail-copyright { font-size: 0.82rem; color: #4b5563; max-width: 30rem; line-height: 1.45; }
+.work-line, .recording-line { font-size: 0.82rem; color: #4b5563; padding: 0.1rem 0; }
+.work-line a, .recording-line a { color: #7c3aed; text-decoration: none; }
+.work-line a:hover, .recording-line a:hover { text-decoration: underline; }
+.recording-details { color: #9ca3af; }
+.detail-section .lookup-failed { font-size: 0.82rem; }
 
 /* Provider votes (inside the detail panel) */
 .vote-line { display: flex; gap: 0.5rem; align-items: baseline; font-size: 0.82rem; color: #4b5563; padding: 0.1rem 0; }
@@ -729,7 +751,7 @@ input.cell-edit {
 
 /* Title cell: cover, title, then the platform links at the cell's end, so a
    long title wraps beside them instead of pushing them onto a new line (under
-   the cover). Stacked in Tracks, side by side in the shorter Timeline rows. */
+   the cover). Stacked in Works, side by side in the shorter Timeline rows. */
 .title-cell { display: flex; align-items: center; }
 .title-text { flex: auto; }
 .track-links { display: flex; flex-direction: column; gap: 2px; margin-left: 0.5rem; }
@@ -984,6 +1006,11 @@ td.composer-uncertain {
   font-style: italic;
   color: #9ca3af;
 }
+/* A Works row without a work found: recordings grouped by title and artist. */
+.title-text.work-unconfirmed { font-style: italic; color: #9ca3af; }
+/* The composer lookup failed (e.g. MusicBrainz busy), not "nothing found". */
+.lookup-failed { color: #ef4444; font-style: italic; }
+td .lookup-failed { cursor: help; }
 
 .empty-note {
   color: #a09cb8;
