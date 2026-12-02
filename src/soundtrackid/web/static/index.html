@@ -66,6 +66,7 @@
           <input type="range" id="opt-threshold" min="0" max="100" value="20">
           <span id="opt-threshold-val">20%</span>
         </div>
+        <button type="button" id="opt-music-classes" class="sc-button" title="The classes whose probabilities, added up, make a window's music score">Music classes (1)</button>
       </div>
 
       <div class="setting-group">
@@ -150,6 +151,20 @@
       <tr class="fc-status-row"><td colspan="7"><small class="fc-row-status"></small></td></tr>
     </tbody>
   </template>
+
+  <!-- Choosing the classes that make a window's music score (Settings) -->
+  <dialog id="music-classes" aria-labelledby="mc-heading">
+    <h3 id="mc-heading">Music classes</h3>
+    <p class="mc-hint">A window is music when the probabilities of the ticked classes add up to more
+      than the Music Threshold. Not saved: a reload or a restart of the app ticks only Music again.</p>
+    <input type="search" id="mc-filter" placeholder="Filter the classes" aria-label="Filter the classes">
+    <ul id="mc-list"></ul>
+    <small id="mc-status"></small>
+    <div class="fc-actions">
+      <button type="button" id="mc-reset" class="reset-btn">Reset to default</button>
+      <button type="button" id="mc-close" class="download-btn">Done</button>
+    </div>
+  </dialog>
 
   <!-- Choosing among the films "Look up online" found -->
   <dialog id="film-choose" aria-labelledby="fc-choose-title">

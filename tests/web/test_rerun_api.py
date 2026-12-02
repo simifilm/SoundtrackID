@@ -38,6 +38,7 @@ def test_rerun_uses_stored_video_film_and_new_settings(runs_dir, monkeypatch):
         data={
             "api": "shazam",
             "threshold": "0.3",
+            "music_labels": '["Music", "A capella"]',
             "bridge_gap": "2",
             "max_segment": "30",
             "hop": "2.5",
@@ -50,6 +51,7 @@ def test_rerun_uses_stored_video_film_and_new_settings(runs_dir, monkeypatch):
     assert kwargs["film_override"] == {"title": "Test", "year": 1950}
     assert kwargs["api"] == "shazam"
     assert kwargs["threshold"] == 0.3
+    assert kwargs["music_labels"] == ["Music", "A capella"]
     assert kwargs["bridge_gap"] == 2.0
     assert kwargs["max_segment_duration"] == 30.0
     assert kwargs["hop"] == 2.5

@@ -14,7 +14,12 @@ import numpy as np
 from soundtrackid.aggregator import ChunkAggregator
 from soundtrackid.chunker import AudioChunker
 from soundtrackid.classifiers import BaseClassifier
-from soundtrackid.defaults import BRIDGE_GAP_S, CLASSIFICATION_HOP_S, MUSIC_THRESHOLD
+from soundtrackid.defaults import (
+    BRIDGE_GAP_S,
+    CLASSIFICATION_HOP_S,
+    MUSIC_LABELS,
+    MUSIC_THRESHOLD,
+)
 from soundtrackid.detection import (
     BaseMusicDetectionClient,
     ProviderAuthError,
@@ -166,7 +171,8 @@ def waveform_peaks(audio: np.ndarray, sample_rate: int) -> dict:
 class _Classification:
     """A run's audio, classified window by window as the aggregator asks for it.
 
-    A window is music if the classifier scores it above the run's threshold.
+    A window is music if the classifier's probabilities of the run's music
+    labels add up to more than its threshold.
     Keeps what the results show of it: every window's top classes, so a wrong
     music verdict can be traced, and the gap-free hop-sized slots the aggregator
     gets instead of the overlapping windows, which make the classification's
@@ -177,11 +183,14 @@ class _Classification:
         self,
         chunker: AudioChunker,
         classifier: BaseClassifier,
+        music_labels: list[str],
         threshold: float,
         progress: Progress,
     ) -> None:
         self._chunker = chunker
         self._classifier = classifier
+        # A label the classifier doesn't know raises ValueError.
+        self._music = [classifier.labels.index(label) for label in music_labels]
         self._threshold = threshold
         self._progress = progress
         self.windows: list[dict] = []
@@ -201,7 +210,8 @@ class _Classification:
         self, audio: np.ndarray, sample_rate: int
     ) -> Iterator[ClassificationResult]:
         for chunk in self._chunker.chunk(audio, sample_rate):
-            music, probs = self._classifier.classify(chunk)
+            probs = self._classifier.classify(chunk)
+            music = float(probs[self._music].sum())
             result = ClassificationResult(
                 chunk=chunk,
                 is_music=music > self._threshold,
@@ -401,6 +411,7 @@ class Pipeline:
         detection_concurrency: int = 4,
         bridge_gap: float = BRIDGE_GAP_S,
         threshold: float = MUSIC_THRESHOLD,
+        music_labels: list[str] = MUSIC_LABELS,
     ) -> None:
         self.loader = loader
         self.chunker = chunker
@@ -413,8 +424,10 @@ class Pipeline:
         # (ACRCloud is metered).
         self.detection_concurrency = max(1, detection_concurrency)
         self.bridge_gap = bridge_gap
-        # How likely a window must be music, by the classifier, to count as music.
+        # How likely a window must be music, by the classifier, to count as music:
+        # the probabilities of these of its classes, added up.
         self.threshold = threshold
+        self.music_labels = list(music_labels)
 
     @property
     def settings(self) -> dict:
@@ -422,6 +435,7 @@ class Pipeline:
         return {
             "classifier": type(self.classifier).__name__,
             "threshold": self.threshold,
+            "music_labels": self.music_labels,
             "window": self.chunker.chunk_duration,
             "hop": self.chunker.chunk_duration - self.chunker.overlap,
             "bridge_gap": self.bridge_gap,
@@ -473,7 +487,7 @@ class Pipeline:
 
         progress("classifying", "Starting chunk classification...")
         classification = _Classification(
-            self.chunker, self.classifier, self.threshold, progress
+            self.chunker, self.classifier, self.music_labels, self.threshold, progress
         )
         identification = _Identification(
             self.detection_client, self.detection_concurrency, progress
@@ -526,11 +540,13 @@ def build_pipeline(
     window: float | None = None,
     bridge_gap: float = BRIDGE_GAP_S,
     isolation: bool = False,
+    music_labels: list[str] = MUSIC_LABELS,
 ) -> Pipeline:
     """The pipeline the app and the CLI analyze with.
 
     `api` names the detection provider(s), comma-separated to let them vote.
-    A window is music above `threshold`, the classifier's music probability.
+    A window is music above `threshold`, the classifier's probabilities of
+    `music_labels` added up.
     `window` is the length of a classified window, by default the classifier's
     own (no padding); `isolation` removes the vocals before identification
     (Demucs).
@@ -554,4 +570,5 @@ def build_pipeline(
         detection_client=build_detection_client(api),
         bridge_gap=bridge_gap,
         threshold=threshold,
+        music_labels=music_labels,
     )

@@ -67,6 +67,7 @@ function analysisSettings() {
   const formData = new FormData();
   formData.append('api', selectedProviders().join(','));
   formData.append('threshold', document.getElementById('opt-threshold').value / 100);
+  formData.append('music_labels', JSON.stringify(musicLabels));
   // The bridge gap is chosen in hops; the backend takes seconds.
   formData.append('bridge_gap', document.getElementById('opt-bridge').value * document.getElementById('opt-hop').value);
   formData.append('hop', document.getElementById('opt-hop').value);

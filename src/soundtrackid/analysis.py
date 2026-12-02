@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from soundtrackid.batches import Batch
-from soundtrackid.defaults import DEFAULT_API
+from soundtrackid.defaults import DEFAULT_API, MUSIC_LABELS
 from soundtrackid.results import MATCH_KEYS, alternatives, match_fields
 from soundtrackid.runs import Run
 
@@ -93,7 +93,8 @@ def analyze(
 
 def pipeline_for(classifier, settings: dict[str, Any]):
     """The pipeline that analyzes with `settings`, as a batch saves them
-    (Batch.create)."""
+    (Batch.create). Those of a batch made before music labels could be chosen
+    have none: it keeps the default."""
     from soundtrackid.pipeline import build_pipeline
 
     return build_pipeline(
@@ -104,6 +105,7 @@ def pipeline_for(classifier, settings: dict[str, Any]):
         window=settings["window"],
         bridge_gap=settings["bridge_gap"],
         isolation=settings["isolation"],
+        music_labels=settings.get("music_labels", MUSIC_LABELS),
     )
 
 

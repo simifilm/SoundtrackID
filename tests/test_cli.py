@@ -13,6 +13,7 @@ from soundtrackid.defaults import (
     CLASSIFICATION_HOP_S,
     DEFAULT_API,
     MAX_SEGMENT_S,
+    MUSIC_LABELS,
     MUSIC_THRESHOLD,
 )
 from soundtrackid.isolators import BaseMusicIsolator
@@ -122,6 +123,7 @@ def test_by_default_the_cli_analyzes_like_the_app_into_its_runs(data_dir, monkey
     assert results["settings"] == {
         "classifier": "FakeClassifier",
         "threshold": MUSIC_THRESHOLD,
+        "music_labels": MUSIC_LABELS,
         "window": 10.23,
         "hop": CLASSIFICATION_HOP_S,
         "bridge_gap": BRIDGE_GAP_S,

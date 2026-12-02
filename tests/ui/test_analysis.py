@@ -14,6 +14,7 @@ from soundtrackid.defaults import (
     CLASSIFICATION_HOP_S,
     DEFAULT_API,
     MAX_SEGMENT_S,
+    MUSIC_LABELS,
     MUSIC_THRESHOLD,
 )
 from soundtrackid.web import analyze as analyze_routes
@@ -309,6 +310,12 @@ def test_the_analysis_uses_the_chosen_settings(page, fakes, video, runs):
     page.locator("#opt-bridge").select_option("2")
     page.locator("#opt-threshold").fill("35")
     expect(page.locator("#opt-threshold-val")).to_have_text("35%")
+    page.locator("#opt-music-classes").click()
+    page.locator("#mc-filter").fill("pia")
+    expect(page.locator("#mc-list li:visible")).to_have_text(["Piano"])
+    page.locator("#mc-list").get_by_label("Piano").check()
+    page.locator("#mc-close").click()
+    expect(page.locator("#opt-music-classes")).to_have_text("Music classes (2)")
     upload(page, video)
 
     page.locator("#fc-start").click()
@@ -319,6 +326,7 @@ def test_the_analysis_uses_the_chosen_settings(page, fakes, video, runs):
     assert results["providers"] == ["shazam"]
     settings = results["settings"]
     assert (settings["threshold"], settings["hop"]) == (0.35, 2.5)
+    assert settings["music_labels"] == ["Music", "Piano"]
     assert settings["bridge_gap"] == 5.0  # 2 hops of 2.5 s
     assert settings["max_segment_duration"] == 15.0
 
@@ -343,6 +351,7 @@ def test_the_page_starts_from_the_analysis_defaults(page, fakes, video, runs):
         BRIDGE_GAP_S,
         MAX_SEGMENT_S,
     )
+    assert settings["music_labels"] == MUSIC_LABELS
 
 
 def test_whole_music_segment_identifies_each_stretch_of_music_in_one_piece(
