@@ -79,6 +79,7 @@ def test_parse_wikidata_composer():
     assert info.composer_birth_year == 1770
     assert info.composer_death_year == 1827
     assert info.work_title == "Symphony No. 9"
+    assert info.work_url == "https://www.wikidata.org/wiki/Q11989"
     assert info.composer_match == "search"
     assert info.sources == ["wikidata"]
 

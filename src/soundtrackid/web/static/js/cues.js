@@ -139,11 +139,53 @@ function copyrightSentence(enr) {
   return '';
 }
 
-// Unified detail panel (one expandable row per cue): authorship, the copyright
-// verdict, and - for ensemble runs - each provider's raw answer.
-function detailPanelHTML(cue) {
-  const enr = cue.enrichment || {};
+// The work's recordings: its cues by title, artist, album and ISRC, each with
+// in how many segments it was identified.
+function workRecordings(group) {
+  const map = new Map();
+  group.cues.forEach(c => {
+    const key = JSON.stringify([c.title, c.artist, c.album, c.isrc]);
+    if (!map.has(key)) map.set(key, { cue: c, segments: 0 });
+    map.get(key).segments++;
+  });
+  return [...map.values()];
+}
+
+// The recordings the work's details list: all when there are several, or the
+// one when it has an ISRC; none when the row shows all there is.
+function listedRecordings(group) {
+  const recordings = workRecordings(group);
+  return recordings.length > 1 || recordings.some(r => r.cue.isrc) ? recordings : [];
+}
+
+// A recording's ISRC, linked to the recording's Wikidata page when Wikidata has
+// one (`pages`, by ISRC); most ISRCs aren't there.
+function isrcHTML(isrc, pages) {
+  const page = pages[isrc.trim().toUpperCase()];
+  return isWebUrl(page)
+    ? `<a href="${fmt(page)}" target="_blank" rel="noopener noreferrer" title="The recording on Wikidata">ISRC ${fmt(isrc)}</a>`
+    : `ISRC ${fmt(isrc)}`;
+}
+
+// Unified detail panel (one expandable row per work): why its composer lookup
+// failed, the work's identifiers, authorship, the copyright verdict, its
+// recordings (listedRecordings), and - for ensemble runs - each provider's raw
+// answer.
+function detailPanelHTML(group) {
+  const cue = group.rep;
+  const enr = group.enr;
   const sections = [];
+
+  if (enr.lookup_error)
+    sections.push(`<div class="detail-section"><div class="detail-label">Composer lookup</div><div class="lookup-failed">Failed: ${fmt(enr.lookup_error)}</div></div>`);
+
+  if (isWebUrl(enr.work_url) || (enr.iswcs || []).length) {
+    const page = isWebUrl(enr.work_url)
+      ? `<a href="${fmt(enr.work_url)}" target="_blank" rel="noopener noreferrer">${fmt(enr.work_title || enr.work_url)}</a>`
+      : fmt(enr.work_title);
+    const iswcs = (enr.iswcs || []).map(i => `ISWC ${fmt(i)}`);
+    sections.push(`<div class="detail-section"><div class="detail-label">Work</div><div class="work-line">${[page, ...iswcs].filter(Boolean).join(' · ')}</div></div>`);
+  }
 
   const authors = enr.authors || [];
   if (authors.length) {
@@ -169,6 +211,19 @@ function detailPanelHTML(cue) {
   if (copyright)
     sections.push(`<div class="detail-section detail-copyright-col"><div class="detail-label">Copyright</div><div class="detail-copyright">${copyright}</div></div>`);
 
+  const recordings = listedRecordings(group);
+  if (recordings.length) {
+    // Each ISRC's recording page on Wikidata, as the lookups of the work's songs found them.
+    const pages = Object.assign({}, ...group.cues.map(c => (c.enrichment || {}).isrc_wikidata || {}));
+    const lines = recordings.map(({ cue: c, segments }) => {
+      const details = [c.album && fmt(c.album), c.isrc && isrcHTML(c.isrc, pages), segments > 1 && `${segments} segments`]
+        .filter(Boolean).join(' · ');
+      return `<div class="recording-line">${fmt(c.title)}${c.artist ? ' – ' + fmt(c.artist) : ''}`
+           + `${details ? ` <span class="recording-details">${details}</span>` : ''}</div>`;
+    }).join('');
+    sections.push(`<div class="detail-section"><div class="detail-label">Recordings</div>${lines}</div>`);
+  }
+
   if (cue.votes && cue.votes.length > 1) {
     const lines = cue.votes.map(v => {
       const label = PROVIDER_LABELS[v.provider] || v.provider;
@@ -185,14 +240,19 @@ function detailPanelHTML(cue) {
   return `<td colspan="9"><div class="cue-detail-inner">${sections.join('')}</div></td>`;
 }
 
-function cueHasDetail(cue) {
-  return (cue.votes && cue.votes.length > 1) || ((cue.enrichment || {}).authors || []).length > 0;
+function groupHasDetail(group) {
+  const enr = group.enr;
+  return (group.rep.votes && group.rep.votes.length > 1) || (enr.authors || []).length > 0
+    || Boolean(enr.lookup_error) || isWebUrl(enr.work_url) || (enr.iswcs || []).length > 0
+    || listedRecordings(group).length > 0;
 }
 
-// Group cues into unique pieces: which piece a cue is, the server works out
-// (track_key), as it does whether it postdates the film (anachronistic).
-// Recurrences of one work collapse into a single Tracks entry; the representative
-// is the cue with the strongest ensemble agreement (best identification of it).
+// Group cues into works: which work a cue is, the server works out
+// (track_key), as it does whether it postdates the film (anachronistic). The
+// recordings of one work, and its recurrences, collapse into a single Works
+// entry. Its work (enr) is what the composer lookup found for one of them, a
+// failed lookup only when none found anything; its representative (rep) is the
+// cue with the strongest ensemble agreement (best identification of it).
 function groupCues(cues) {
   const map = new Map();
   cues.forEach(cue => {
@@ -201,9 +261,36 @@ function groupCues(cues) {
     map.get(cue.track_key).push(cue);
   });
   const agree = c => (c.agreement && c.agreement.count) || 0;
+  const found = c => c.enrichment && !c.enrichment.lookup_error;
   return Array.from(map.values()).map(cs => ({
     rep: cs.reduce((b, c) => (agree(c) > agree(b) ? c : b), cs[0]),
     cues: cs,
+    enr: (cs.find(found) || cs.find(c => c.enrichment) || {}).enrichment || {},
     anachronistic: cs.every(c => c.anachronistic),
   }));
+}
+
+// The work's title: as the composer lookup found it (or as edited), else the
+// shortest title its recordings were identified by, likely without a version
+// tag such as "(Album Version)".
+function workTitle(group) {
+  return group.enr.work_title
+    || group.cues.map(c => c.title).reduce((a, b) => (b.length < a.length ? b : a));
+}
+
+// A value without case and punctuation, as the server groups songs by: the
+// providers credit "A, B" and "A & B" alike.
+function textKey(value) {
+  return String(value || '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+}
+
+// The different values the work's recordings have for `field` (textKey), each
+// as first spelled.
+function recordingValues(group, field) {
+  const values = new Map();
+  group.cues.forEach(c => {
+    const key = textKey(c[field]);
+    if (key && !values.has(key)) values.set(key, c[field]);
+  });
+  return [...values.values()];
 }

@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import logging
 import re
 import time
 import unicodedata
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any, Callable, Literal
 
 import httpx
 
@@ -14,9 +15,26 @@ from soundtrackid.metadata import USER_AGENT, escape_sparql_string, sparql_label
 from soundtrackid.metadata.rights import current_year, verdict
 from soundtrackid.models import parse_year
 
+log = logging.getLogger(__name__)
+
 MB_BASE = "https://musicbrainz.org/ws/2"
 MB_RATE_LIMIT_SEC = 1.0
 WD_BASE = "https://query.wikidata.org/sparql"
+
+# A service that is busy (MusicBrainz answers 503 over its rate limit, Wikidata
+# 429), fails (5xx) or doesn't answer is asked again after each of these pauses
+# (s), or as long as it asks to wait (Retry-After, up to MAX_RETRY_AFTER).
+RETRY_PAUSES = (2.0, 5.0, 10.0)
+MAX_RETRY_AFTER = 60.0
+_BUSY = (429, 503)
+_RETRIED = (*_BUSY, 500, 502, 504)
+
+
+class LookupFailed(Exception):
+    """A request of the composer lookup failed: MusicBrainz or Wikidata answered
+    with an error, or not at all, also when asked again. Its message says which
+    and why, e.g. "MusicBrainz is busy (HTTP 503), also after 3 retries". Not
+    finding anything isn't a failure: that is None."""
 
 
 @dataclass
@@ -25,6 +43,12 @@ class ComposerInfo:
     composer_birth_year: int | None = None
     composer_death_year: int | None = None
     work_title: str | None = None
+    # The work's page (MusicBrainz or Wikidata): which work it is, also when
+    # another recording of it, or one under another title, is identified.
+    work_url: str | None = None
+    # Its ISWCs (MusicBrainz), the work's codes as the collecting societies
+    # register it; sometimes more than one.
+    iswcs: list[str] = field(default_factory=list)
     original_year: int | None = (
         None  # first publication/composition year of the work (Wikidata)
     )
@@ -49,6 +73,8 @@ class ComposerInfo:
             "composer_birth_year": self.composer_birth_year,
             "composer_death_year": self.composer_death_year,
             "work_title": self.work_title,
+            "work_url": self.work_url,
+            "iswcs": self.iswcs,
             "original_year": self.original_year,
             "composer_match": self.composer_match,
             "authors": self.authors,
@@ -218,6 +244,10 @@ class MusicLookup:
             composer_birth_year=primary["birth_year"],
             composer_death_year=primary["death_year"],
             work_title=work.get("title"),
+            work_url=(
+                f"https://musicbrainz.org/work/{work['id']}" if work.get("id") else None
+            ),
+            iswcs=work.get("iswcs") or [],
             composer_match=match,  # type: ignore[arg-type]
             authors=authors,
             sources=sources,
@@ -283,32 +313,66 @@ class MusicLookup:
         return data
 
     def _mb_get(self, path: str, params: dict | None = None) -> dict | None:
-        full = {"fmt": "json", **(params or {})}
-        url = f"{MB_BASE}{path}"
-        headers = {"user-agent": USER_AGENT, "accept": "application/json"}
-        # The /work search endpoint is much slower than direct lookups and, under
-        # load, MusicBrainz throttles with 503s — so use a generous timeout and
-        # retry once on timeout/503 rather than silently yielding no result.
-        for attempt in range(2):
-            # Rate-limit politely (MB asks for ~1 req/s sustained).
-            elapsed = time.monotonic() - self._last_mb_call
-            if elapsed < MB_RATE_LIMIT_SEC:
-                time.sleep(MB_RATE_LIMIT_SEC - elapsed)
-            self._last_mb_call = time.monotonic()
+        """MusicBrainz's answer; None when it has no such entry. The /work search
+        is much slower than direct lookups: hence the generous timeout."""
+        return self._get_json(
+            "MusicBrainz",
+            f"{MB_BASE}{path}",
+            params={"fmt": "json", **(params or {})},
+            headers={"user-agent": USER_AGENT, "accept": "application/json"},
+            timeout=20.0,
+            pace=self._mb_pace,
+        )
+
+    def _mb_pace(self) -> None:
+        """Wait out the second since the last MusicBrainz request: it asks for
+        no more than 1 request/s."""
+        elapsed = time.monotonic() - self._last_mb_call
+        if elapsed < MB_RATE_LIMIT_SEC:
+            time.sleep(MB_RATE_LIMIT_SEC - elapsed)
+        self._last_mb_call = time.monotonic()
+
+    def _get_json(
+        self,
+        service: str,
+        url: str,
+        params: dict,
+        headers: dict,
+        timeout: float,
+        pace: Callable[[], None],
+    ) -> dict | None:
+        """The JSON `service` answers at `url`; None when it has no such entry
+        (404). Busy, failing or not answering, it is asked again after each of
+        RETRY_PAUSES; LookupFailed when that lasts, and for any other error."""
+        problem, wait = "", 0.0
+        for pause in (None, *RETRY_PAUSES):
+            if pause is not None:
+                log.info("%s; asking again in %.0f s", problem, max(pause, wait))
+                time.sleep(max(pause, wait))
+            pace()
             try:
-                r = self._client.get(url, params=full, headers=headers, timeout=20.0)
-            except httpx.HTTPError:
-                continue  # timeout / network hiccup — retry once
-            if r.status_code == 503:
-                time.sleep(1.5)  # throttled — back off, then retry
+                r = self._client.get(
+                    url, params=params, headers=headers, timeout=timeout
+                )
+            except httpx.HTTPError as exc:
+                problem, wait = f"{service} did not answer ({type(exc).__name__})", 0.0
                 continue
-            if r.status_code != 200:
+            if r.status_code in _RETRIED:
+                state = "is busy" if r.status_code in _BUSY else "failed"
+                problem = f"{service} {state} (HTTP {r.status_code})"
+                wait = _retry_after(r)
+                continue
+            if r.status_code == 404:
                 return None
+            if r.status_code != 200:
+                raise LookupFailed(
+                    f"{service} refused the request (HTTP {r.status_code})"
+                )
             try:
                 return r.json()
             except ValueError:
-                return None
-        return None
+                raise LookupFailed(f"{service} answered with no JSON") from None
+        raise LookupFailed(f"{problem}, also after {len(RETRY_PAUSES)} retries")
 
     # ── Wikidata fallbacks ───────────────────────────────────────────────
 
@@ -325,6 +389,15 @@ class MusicLookup:
         years = _parse_life_years(data) if data else (None, None)
         self._cache_wikidata_life[cache_key] = years
         return years
+
+    def isrc_wikidata(self, isrcs: list[str]) -> dict[str, str]:
+        """The Wikidata page of the recording with each of `isrcs` (P1243),
+        by ISRC, uppercase; only those Wikidata has, which are few."""
+        isrcs = sorted({isrc.strip().upper() for isrc in isrcs if isrc.strip()})
+        if not isrcs:
+            return {}
+        data = self._wd_query(_sparql_recordings_by_isrc(isrcs))
+        return _parse_recordings_by_isrc(data) if data else {}
 
     def _lookup_via_wikidata_search(
         self, title: str, artist: str
@@ -357,25 +430,17 @@ class MusicLookup:
         return year
 
     def _wd_query(self, sparql: str) -> dict | None:
-        time.sleep(0.05)
-        try:
-            r = self._client.get(
-                WD_BASE,
-                params={"query": sparql, "format": "json"},
-                headers={
-                    "accept": "application/sparql-results+json",
-                    "user-agent": USER_AGENT,
-                },
-                timeout=15.0,
-            )
-        except httpx.HTTPError:
-            return None
-        if r.status_code != 200:
-            return None
-        try:
-            return r.json()
-        except ValueError:
-            return None
+        return self._get_json(
+            "Wikidata",
+            WD_BASE,
+            params={"query": sparql, "format": "json"},
+            headers={
+                "accept": "application/sparql-results+json",
+                "user-agent": USER_AGENT,
+            },
+            timeout=15.0,
+            pace=lambda: time.sleep(0.05),
+        )
 
 
 # ── Pure parsers (testable without network) ──────────────────────────────
@@ -426,6 +491,15 @@ def _score_work_authors(authors: list[dict[str, Any]], artist_str: str | None) -
         if parts[-1] in tokens or any(p in tokens for p in parts if len(p) >= 5):
             score += 1
     return score
+
+
+def _retry_after(response: httpx.Response) -> float:
+    """How long a busy service asks to wait (Retry-After, in seconds), up to
+    MAX_RETRY_AFTER; 0 when it doesn't say in seconds."""
+    try:
+        return min(float(response.headers.get("retry-after", 0)), MAX_RETRY_AFTER)
+    except ValueError:
+        return 0.0
 
 
 def _wikidata_entity_url(uri: str | None) -> str | None:
@@ -488,6 +562,7 @@ def _parse_wikidata_composer(data: dict) -> ComposerInfo | None:
         composer_birth_year=birth,
         composer_death_year=death,
         work_title=work,
+        work_url=_wikidata_entity_url((b.get("work") or {}).get("value")),
         composer_match="search",
         # This query asks for P86 (composer) only - a lyricist or co-writer may
         # exist and stay unseen, so the set is flagged partial and the PD verdict
@@ -506,6 +581,30 @@ def _parse_wikidata_composer(data: dict) -> ComposerInfo | None:
         authors_partial=True,
         sources=["wikidata"],
     )
+
+
+def _parse_recordings_by_isrc(data: dict) -> dict[str, str]:
+    """Each ISRC's recording page from Wikidata result rows: the first, should
+    Wikidata have several items with it."""
+    pages: dict[str, str] = {}
+    for b in (data.get("results") or {}).get("bindings") or []:
+        isrc = (b.get("isrc") or {}).get("value")
+        page = _wikidata_entity_url((b.get("item") or {}).get("value"))
+        if isrc and page:
+            pages.setdefault(isrc, page)
+    return pages
+
+
+def _sparql_recordings_by_isrc(isrcs: list[str]) -> str:
+    """The items with one of `isrcs` as their ISRC (P1243)."""
+    values = " ".join(f'"{escape_sparql_string(isrc)}"' for isrc in isrcs)
+    return f"""
+SELECT ?isrc ?item WHERE {{
+  VALUES ?isrc {{ {values} }}
+  ?item wdt:P1243 ?isrc.
+}}
+ORDER BY ?isrc ?item
+""".strip()
 
 
 def _sparql_person_life_by_mbid(mb_artist_id: str) -> str:
@@ -547,7 +646,7 @@ LIMIT 3
 
 def _sparql_work_by_title_artist(title: str, artist: str) -> str:
     return f"""
-SELECT ?workLabel ?composerLabel ?composer ?birth ?death WHERE {{
+SELECT ?work ?workLabel ?composerLabel ?composer ?birth ?death WHERE {{
   VALUES ?title {{ {sparql_labels(title)} }}
   ?work wdt:P31/wdt:P279* wd:Q207628;
         rdfs:label ?title.

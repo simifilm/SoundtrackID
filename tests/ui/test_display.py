@@ -1,4 +1,4 @@
-"""How the results show: dates, rights and text from outside sources."""
+"""How the results show: dates, rights, works and text from outside sources."""
 
 import re
 
@@ -59,6 +59,104 @@ def test_a_track_shows_its_authorship_and_copyright(page, runs):
     expect(detail).to_contain_text("Glenn Miller")
     expect(detail).to_contain_text("d. 1944")
     expect(detail).to_contain_text("Public domain since 2015.")
+
+
+NIGHT_AND_DAY = {
+    "composer": "Cole Porter",
+    "work_title": "Night and Day",
+    "work_url": "https://musicbrainz.org/work/5c66c8da-85bb-3ecb-8f3f-18bdc7c469f0",
+    "iswcs": ["T-070.152.461-9"],
+    "authors": [{"name": "Cole Porter", "roles": ["composer"], "death_year": 1964}],
+}
+
+
+def test_the_recordings_of_a_work_are_one_row(page, runs):
+    """Versions under another title and covers: the work found for them makes
+    them one; their artists, which differ, are listed, each recording in the
+    details."""
+    recording_page = "https://www.wikidata.org/wiki/Q108874415"
+    enrichment = {**NIGHT_AND_DAY, "isrc_wikidata": {"X1": recording_page}}
+    found = {"isrc": "X1", "enrichment": enrichment}
+    cover = {"album": "Songs", "isrc": "X2", "enrichment": dict(NIGHT_AND_DAY)}
+    make_run(
+        runs,
+        [
+            cue(1, "Night And Day (Album Version)", artist="Kevin Kline", **found),
+            # No ISRC: one with the first by its title and artist, spelled
+            # differently.
+            cue(2, "Night and Day", artist="Kevin Kline."),
+            cue(3, "Night and Day", artist="Frank Sinatra", **cover),
+            cue(4, "Sally", artist="Gracie Fields"),
+        ],
+    )
+    open_run(page)
+
+    rows = page.locator("#tracks-body tr:not(.cue-detail)")
+    expect(rows).to_have_count(2)
+    work = rows.filter(has_text="Night and Day")
+    expect(work.locator('td[data-field="title"]')).to_have_text("Night and Day")
+    artists = work.locator('td[data-field="artist"]')
+    expect(artists).to_have_text("Kevin Kline, Frank Sinatra")
+    expect(artists).not_to_have_class(re.compile(r"\beditable\b"))
+    # One has an album, the others none: Sinatra's isn't the work's to edit.
+    album = work.locator('td[data-field="album"]')
+    expect(album).to_have_text("Songs")
+    expect(album).not_to_have_class(re.compile(r"\beditable\b"))
+    # Without a work found, the row is its recordings by title and artist.
+    sally = rows.filter(has_text="Sally").locator(".title-text")
+    expect(sally).to_have_class(re.compile(r"\bwork-unconfirmed\b"))
+
+    work.locator(".vote-toggle").click()
+
+    detail = page.locator("#tracks-body tr.cue-detail").first
+    expect(detail).to_contain_text("ISWC T-070.152.461-9")
+    expect(detail.locator(".recording-line")).to_have_text(
+        [
+            "Night And Day (Album Version) – Kevin Kline ISRC X1",
+            "Night and Day – Kevin Kline.",
+            "Night and Day – Frank Sinatra Songs · ISRC X2",
+        ]
+    )
+    # The ISRC Wikidata has links to its recording there; the others don't.
+    link = detail.locator(".recording-line a")
+    expect(link).to_have_text("ISRC X1")
+    expect(link).to_have_attribute("href", recording_page)
+
+
+def test_a_works_one_recording_is_listed_for_its_isrc(page, runs):
+    """Only when it has one: otherwise the row shows all there is."""
+    recording_page = "https://www.wikidata.org/wiki/Q108874415"
+    enrichment = {"isrc_wikidata": {"X1": recording_page}}
+    make_run(
+        runs,
+        [
+            cue(1, "With ISRC", album="Hits", isrc="X1", enrichment=enrichment),
+            cue(2, "Without"),
+        ],
+    )
+    open_run(page)
+    rows = page.locator("#tracks-body tr:not(.cue-detail)")
+    expect(rows.filter(has_text="Without").locator(".vote-toggle")).to_have_count(0)
+
+    rows.filter(has_text="With ISRC").locator(".vote-toggle").click()
+
+    line = page.locator("#tracks-body tr.cue-detail .recording-line")
+    expect(line).to_have_text("With ISRC – Artist Hits · ISRC X1")
+    expect(line.locator("a")).to_have_attribute("href", recording_page)
+
+
+def test_a_failed_composer_lookup_says_why(page, runs):
+    """Told from finding nothing: MusicBrainz was busy, say."""
+    why = "MusicBrainz is busy (HTTP 503), also after 3 retries"
+    make_run(runs, [cue(1, "Song", isrc="X1", enrichment={"lookup_error": why})])
+    open_run(page)
+    composer = page.locator('#tracks-body td[data-field="composer"]')
+    expect(composer).to_have_text("Lookup failed")
+    expect(composer.locator(".lookup-failed")).to_have_attribute("title", why)
+
+    page.locator("#tracks-body .vote-toggle").click()
+
+    expect(page.locator("#tracks-body tr.cue-detail")).to_contain_text(f"Failed: {why}")
 
 
 def test_text_from_providers_is_shown_as_text_not_as_html(page, runs):

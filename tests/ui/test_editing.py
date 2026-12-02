@@ -51,7 +51,8 @@ def edit_and_save(page, track, field, value):
 @pytest.mark.parametrize(
     "field, value, stored",
     [
-        ("title", "Moonlight Serenade (1939)", lambda c: c["title"]),
+        # The row is the work: its title is the work's, not a recording's.
+        ("title", "Moonlight Serenade (1939)", lambda c: c["enrichment"]["work_title"]),
         ("artist", "Glenn Miller Orchestra", lambda c: c["artist"]),
         ("album", "The Best Of", lambda c: c["album"]),
         ("date", "1938", lambda c: c["enrichment"]["original_year"]),

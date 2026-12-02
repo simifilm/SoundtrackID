@@ -614,7 +614,7 @@ def test_a_batch_analyzes_the_films_one_after_another(
         {"year": 1960},
     ]
     films.filter(has_text="film.mp4").get_by_role("button", name="Open").click()
-    expect(page.locator("#tracks-body tr")).to_have_text(
+    expect(page.locator("#tracks-body tr:not(.cue-detail)")).to_have_text(
         [re.compile("Moonlight Serenade")]
     )
 
