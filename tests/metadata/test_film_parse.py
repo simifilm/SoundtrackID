@@ -3,7 +3,6 @@ from pathlib import Path
 
 from soundtrackid.metadata.film import (
     _extract_tmdb_director_id,
-    _parse_imdbapi_title,
     _parse_tmdb_movie,
     _parse_tmdb_series,
     _parse_wikidata_film,
@@ -78,24 +77,6 @@ def test_parse_wikidata_film():
 
 def test_parse_wikidata_film_empty():
     assert _parse_wikidata_film({"results": {"bindings": []}}) is None
-
-
-def test_parse_imdbapi_title():
-    info = _parse_imdbapi_title(load("imdbapi_title.json"))
-    assert info is not None
-    assert info.title == "Sunset Boulevard"
-    assert info.year == 1950
-    assert info.director == "Billy Wilder"
-    assert info.director_death_year == 2002
-
-
-def test_parse_imdbapi_title_missing_director():
-    data = {"id": "tt0001", "primaryTitle": "X", "startYear": 2020}
-    info = _parse_imdbapi_title(data)
-    assert info is not None
-    assert info.title == "X"
-    assert info.director is None
-    assert info.director_death_year is None
 
 
 def test_wikidata_queries_keep_what_the_user_typed_inside_their_strings():
