@@ -10,6 +10,7 @@ import pytest
 
 from soundtrackid import analysis
 from soundtrackid.batches import Batch
+from soundtrackid.defaults import MUSIC_LABELS
 from soundtrackid.detection import ProviderAuthError
 from soundtrackid.locks import LOCK_FILE, Busy
 from soundtrackid.models import DetectionResult
@@ -97,6 +98,13 @@ def _cancelled_at_the_second_film(tmp_path, monkeypatch, names):
 
     with pytest.raises(analysis.Cancelled):
         _batch(tmp_path, monkeypatch, names, client=Client(), cancel=cancel)
+
+
+def test_a_batch_saved_without_music_labels_keeps_the_default(monkeypatch):
+    """As one made before they could be chosen, or by the command line."""
+    assert "music_labels" not in BATCH_SETTINGS
+
+    assert _pipeline(monkeypatch).music_labels == MUSIC_LABELS
 
 
 def test_each_film_is_a_run_in_the_batchs_folder(tmp_path, monkeypatch):

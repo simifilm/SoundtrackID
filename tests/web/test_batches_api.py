@@ -228,7 +228,14 @@ def test_a_batch_is_continued_with_its_settings(data_dir, monkeypatch):
 
     monkeypatch.setattr("soundtrackid.pipeline.VideoLoader", Loader)
     films = [{"staging_id": _stage(name)} for name in ("a.mp4", "b.mp4")]
-    r = client.post("/batches", data={"films": json.dumps(films), "hop": "2.5"})
+    r = client.post(
+        "/batches",
+        data={
+            "films": json.dumps(films),
+            "hop": "2.5",
+            "music_labels": '["Music", "Piano"]',
+        },
+    )
     batch = Batch(data_dir / "cache" / job_events(client, r)[-1]["results"]["name"])
     assert [f["status"] for f in batch.load()["films"]] == ["done", "failed"]
     assert client.get(f"/batches/{batch.name}").json()["to_continue"] == 1
@@ -240,7 +247,8 @@ def test_a_batch_is_continued_with_its_settings(data_dir, monkeypatch):
     assert [f["status"] for f in events[-1]["results"]["films"]] == ["done", "done"]
     run = batch.path / events[-1]["results"]["films"][1]["run"]
     assert (run / "source.mp4").read_bytes() == b"b.mp4"
-    assert json.loads((run / "results.json").read_text())["settings"]["hop"] == 2.5
+    settings = json.loads((run / "results.json").read_text())["settings"]
+    assert (settings["hop"], settings["music_labels"]) == (2.5, ["Music", "Piano"])
 
 
 def test_a_batch_another_process_analyzes_is_under_way(runs_dir):

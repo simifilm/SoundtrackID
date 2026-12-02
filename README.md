@@ -87,6 +87,7 @@ ended, its page also offers:
 | Chunk Duration | 30 s | Longest piece of a cue sent for identification — long cues are split, so a change of track inside a cue is caught; shorter means more requests |
 | Hop Size | 5 s | Step between the overlapping windows scored for music — smaller places cue boundaries more precisely but takes longer |
 | Music Threshold | 20 % | How likely a window must be music to count as music; lower values catch more music, but also more false positives |
+| Music classes | Music | The classifier's classes whose probabilities, added up, make that likelihood — e.g. add *A capella* when singing alone is missed. Not saved: the app starts with Music again |
 | Bridge Gaps | 0 hops | Joins clips of the same track across up to this many non-music hops |
 
 Long films take a while: every cue has to be looked up individually, and the music

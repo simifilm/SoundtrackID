@@ -46,13 +46,12 @@ def test_labels_from_config(tmp_path):
         classifier = OnnxClassifier(model_dir=str(tmp_path))
 
     assert classifier.labels == ["Speech", "Music"]
-    assert classifier.music_indices == [1]
 
 
 def test_classify_returns_probs():
-    """classify keeps the full softmax vector next to the music score."""
+    """classify returns the full softmax vector: which classes are music is the
+    run's call."""
     classifier = OnnxClassifier.__new__(OnnxClassifier)
-    classifier.music_indices = [1]
     classifier.session = MagicMock()
     classifier.session.run.return_value = [np.array([[0.0, 1.0, 0.0]], np.float32)]
     classifier._extract_features = MagicMock()
@@ -63,8 +62,8 @@ def test_classify_returns_probs():
         sample_rate=16000,
     )
 
-    music, probs = classifier.classify(chunk)
+    probs = classifier.classify(chunk)
 
     assert probs.shape == (3,)
     assert probs.sum() == pytest.approx(1.0)
-    assert music == pytest.approx(probs[1])
+    assert probs.argmax() == 1

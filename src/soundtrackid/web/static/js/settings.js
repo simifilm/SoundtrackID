@@ -5,6 +5,77 @@ document.getElementById('opt-threshold').addEventListener('input', function() {
   document.getElementById('opt-threshold-val').textContent = this.value + '%';
 });
 
+// ── Music classes ─────────────────────────────────────────────────────────
+// The classifier's classes whose probabilities, added up, make a window's music
+// score. Kept by the page only, not saved: a reload starts from the default
+// (the server's too, defaults.MUSIC_LABELS).
+const DEFAULT_MUSIC_LABELS = ['Music'];
+let musicLabels = [...DEFAULT_MUSIC_LABELS];
+let classifierLabels = null;   // all the classifier's classes, once loaded
+const musicClasses    = document.getElementById('music-classes');
+const musicClassesBtn = document.getElementById('opt-music-classes');
+const mcList   = document.getElementById('mc-list');
+const mcFilter = document.getElementById('mc-filter');
+const mcStatus = document.getElementById('mc-status');
+
+// The ticked classes first, then the others, each in the classifier's order.
+function renderMusicClasses() {
+  const ticked = new Set(musicLabels);
+  mcList.replaceChildren(...[
+    ...classifierLabels.filter(l => ticked.has(l)),
+    ...classifierLabels.filter(l => !ticked.has(l)),
+  ].map(l => {
+    const box = Object.assign(document.createElement('input'), { type: 'checkbox', value: l, checked: ticked.has(l) });
+    const label = document.createElement('label');
+    label.append(box, ' ' + l);
+    const li = document.createElement('li');
+    li.append(label);
+    return li;
+  }));
+  filterMusicClasses();
+}
+
+function filterMusicClasses() {
+  const text = mcFilter.value.trim().toLowerCase();
+  mcList.querySelectorAll('li').forEach(li => {
+    li.hidden = !li.textContent.toLowerCase().includes(text);
+  });
+}
+
+function updateMusicClassesBtn() {
+  musicClassesBtn.textContent = `Music classes (${musicLabels.length})`;
+}
+
+musicClassesBtn.addEventListener('click', async () => {
+  mcFilter.value = '';
+  mcStatus.textContent = '';
+  musicClasses.showModal();
+  if (!classifierLabels) {
+    mcStatus.textContent = 'Loading the classes…';
+    try {
+      const r = await fetch('/classifier/labels');
+      if (!r.ok) throw new Error('server returned ' + r.status);
+      classifierLabels = (await r.json()).labels;
+      mcStatus.textContent = '';
+    } catch (err) {
+      mcStatus.textContent = 'Could not load the classes: ' + err.message;
+      return;
+    }
+  }
+  renderMusicClasses();
+});
+mcList.addEventListener('change', () => {
+  musicLabels = Array.from(mcList.querySelectorAll('input:checked'), cb => cb.value);
+  updateMusicClassesBtn();
+});
+mcFilter.addEventListener('input', filterMusicClasses);
+document.getElementById('mc-reset').addEventListener('click', () => {
+  musicLabels = [...DEFAULT_MUSIC_LABELS];
+  updateMusicClassesBtn();
+  if (classifierLabels) renderMusicClasses();
+});
+document.getElementById('mc-close').addEventListener('click', () => musicClasses.close());
+
 // ── API keys settings ─────────────────────────────────────────────────────
 // Key fields each provider needs (Shazam needs none).
 const PROVIDER_KEYS = {
