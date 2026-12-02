@@ -515,6 +515,7 @@ class Pipeline:
             classification=merge_spans(classification.slots, self.classifier.labels),
             classification_windows=classification.windows,
             pending_audio=pending_audio,
+            responses=[r for _, d in detection_results for r in d.responses],
         )
 
 

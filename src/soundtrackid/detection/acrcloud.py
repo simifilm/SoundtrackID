@@ -11,6 +11,7 @@ from soundtrackid.detection.base import (
     BaseMusicDetectionClient,
     ProviderAuthError,
     RateLimitError,
+    answer,
 )
 from soundtrackid.models import DetectionResult, MusicSegment, parse_year
 
@@ -110,13 +111,6 @@ class ACRCloudDetectionClient(BaseMusicDetectionClient):
 
     def detect(self, segment: MusicSegment) -> DetectionResult:
         """Identify music in segment using ACRCloud."""
-        empty = DetectionResult(
-            segment=segment,
-            title=None,
-            artist=None,
-            provider="acrcloud",
-        )
-
         with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
             temp_path = f.name
             segment.write_wav(temp_path)
@@ -128,6 +122,14 @@ class ACRCloudDetectionClient(BaseMusicDetectionClient):
             os.unlink(temp_path)
 
         payload = json.loads(cast(str, raw))  # the SDK answers with JSON text
+        responses = [answer("acrcloud", segment, payload)]
+        empty = DetectionResult(
+            segment=segment,
+            title=None,
+            artist=None,
+            provider="acrcloud",
+            responses=responses,
+        )
         code = payload.get("status", {}).get("code")
         if code != 0:
             # 1001 = no result; 2xxx = recording/fingerprint issues (tolerate,
@@ -163,4 +165,5 @@ class ACRCloudDetectionClient(BaseMusicDetectionClient):
             artist=primary["artist"],
             provider="acrcloud",
             metadata=md,
+            responses=responses,
         )
