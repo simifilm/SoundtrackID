@@ -10,7 +10,7 @@ from typing import Any, Literal
 
 import httpx
 
-from soundtrackid.metadata import USER_AGENT, escape_sparql_string
+from soundtrackid.metadata import USER_AGENT, escape_sparql_string, sparql_labels
 from soundtrackid.metadata.rights import current_year, verdict
 from soundtrackid.models import parse_year
 
@@ -526,14 +526,14 @@ def _sparql_work_year_by_title_people(title: str, names: list[str]) -> str:
     """Earliest date of a musical work with `title`, whose composer (P86) or
     performer (P175) is one of `names`. Constraining by the people keeps the match
     fast and unambiguous."""
-    safe_title = escape_sparql_string(title)
-    values = " ".join(f'"{escape_sparql_string(n)}"@en' for n in names)
+    values = " ".join(sparql_labels(n) for n in names)
     return f"""
 SELECT ?date WHERE {{
   VALUES ?pname {{ {values} }}
   ?person rdfs:label ?pname.
+  VALUES ?title {{ {sparql_labels(title)} }}
   ?work wdt:P31/wdt:P279* wd:Q2188189;
-        rdfs:label "{safe_title}"@en.
+        rdfs:label ?title.
   {{ ?work wdt:P86 ?person. }} UNION {{ ?work wdt:P175 ?person. }}
   OPTIONAL {{ ?work wdt:P577 ?pub. }}
   OPTIONAL {{ ?work wdt:P571 ?inc. }}
@@ -546,18 +546,18 @@ LIMIT 3
 
 
 def _sparql_work_by_title_artist(title: str, artist: str) -> str:
-    safe_title = escape_sparql_string(title)
-    safe_artist = escape_sparql_string(artist)
     return f"""
 SELECT ?workLabel ?composerLabel ?composer ?birth ?death WHERE {{
+  VALUES ?title {{ {sparql_labels(title)} }}
   ?work wdt:P31/wdt:P279* wd:Q207628;
-        rdfs:label "{safe_title}"@en.
+        rdfs:label ?title.
   OPTIONAL {{ ?work wdt:P86 ?composer.
              OPTIONAL {{ ?composer wdt:P569 ?birth. }}
              OPTIONAL {{ ?composer wdt:P570 ?death. }} }}
   OPTIONAL {{ ?work wdt:P175 ?performer.
-             ?performer rdfs:label "{safe_artist}"@en. }}
-  SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en". }}
+             VALUES ?artist {{ {sparql_labels(artist)} }}
+             ?performer rdfs:label ?artist. }}
+  SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en,mul". }}
 }}
 LIMIT 1
 """.strip()
