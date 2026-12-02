@@ -518,6 +518,69 @@ def test_files_that_are_no_films_are_left_out(page, fakes, video, tmp_path):
     )
 
 
+def add_films(page, *files):
+    """Pick more files with the confirmation's "Add films"."""
+    with page.expect_file_chooser() as chooser:
+        page.locator("#fc-add").click()
+    chooser.value.set_files(list(files))
+
+
+def test_more_films_are_added_to_the_batch(
+    page, fakes, tagged_video, video, tmp_path, runs
+):
+    """While confirming: a row each after the others', analyzed with them."""
+    notes = tmp_path / "notes.txt"
+    notes.write_text("notes")
+    page.goto("/")
+    upload(page, tagged_video)
+    expect(page.locator("#fc-start")).to_have_text("Start analysis")
+
+    add_films(page, video, notes)
+
+    expect(page.locator(".fc-file")).to_have_text(["sunset.mp4", "film.mp4"])
+    expect(row_status(page, 1)).to_have_text(
+        "No year found in the file tags. Please add it or look it up online."
+    )
+    expect(page.locator("#fc-status")).to_have_text(
+        "Not video or audio, left out: notes.txt"
+    )
+    expect(page.locator("#fc-start")).to_have_text("Start batch (2 films)")
+    field(page, "year", 1).fill("1960")
+    page.locator("#fc-start").click()
+    expect(page.locator("#batch-heading")).to_have_text(
+        "Batch: 2 of 2 films analyzed", timeout=20_000
+    )
+    [batch] = runs.iterdir()
+    record = json.loads((batch / "batch.json").read_text())
+    assert [f["film"] for f in record["films"]] == [
+        {"title": "Sunset Boulevard", "year": 1950},
+        {"year": 1960},
+    ]
+
+
+def test_a_film_added_during_an_upload_is_uploaded_after_it(
+    page, fakes, tagged_video, video
+):
+    held = []  # the first file's upload, until let through
+
+    def hold_first(route):
+        if held:
+            route.continue_()
+        else:
+            held.append(route)
+
+    page.route("**/identify", hold_first)
+    page.goto("/")
+    page.locator("#file-input").set_input_files(tagged_video)
+    expect(row_status(page)).to_have_text("Uploading file and reading metadata…")
+
+    add_films(page, video)
+
+    expect(row_status(page, 1)).to_have_text("Waiting for the files before it…")
+    held[0].continue_()
+    expect(page.locator(".fc-row-status")).to_have_text([re.compile("Please")] * 2)
+
+
 def test_a_batch_analyzes_the_films_one_after_another(
     page, fakes, tagged_video, video, runs
 ):
