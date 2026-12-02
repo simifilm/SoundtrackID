@@ -1,6 +1,8 @@
 """What every detection client is, and the errors that stop asking one."""
 
 from abc import ABC, abstractmethod
+from datetime import datetime
+from typing import Any
 
 from soundtrackid.models import DetectionResult, MusicSegment
 
@@ -24,6 +26,18 @@ class ProviderAuthError(RuntimeError):
 
 
 CHECK_KEYS = "check them under Settings → API keys (the CLI reads .env.dev)"
+
+
+def answer(provider: str, segment: MusicSegment, response: Any) -> dict[str, Any]:
+    """What `provider` answered about `segment`, exactly as it answered, for
+    DetectionResult.responses."""
+    return {
+        "start": round(segment.start_time, 3),
+        "end": round(segment.end_time, 3),
+        "time": datetime.now().isoformat(timespec="seconds"),
+        "provider": provider,
+        "response": response,
+    }
 
 
 class BaseMusicDetectionClient(ABC):

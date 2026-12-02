@@ -4,6 +4,7 @@ knows how it is laid out.
     <runs>/<name>/
         results.json            the cues and what is known about the film
         timeline.json           the waveform and the music classification
+        responses.jsonl         what the providers answered, a line per answer
         source.<ext>            the film, for the app's preview and a re-run
         filmstrip.jpg           thumbnails of the film
         segments/seg_NNN.wav    the audio of a cue still pending, for a resume
@@ -94,6 +95,16 @@ class Run:
 
     def save_timeline(self, timeline: dict[str, Any]) -> None:
         save_json(self.path / "timeline.json", timeline)
+
+    def add_responses(self, responses: list[dict[str, Any]]) -> None:
+        """Keep what the providers answered (DetectionResult.responses) after
+        the answers kept before, for anyone who wants to check them: the app
+        doesn't read them."""
+        if not responses:
+            return
+        with (self.path / "responses.jsonl").open("a", encoding="utf-8") as f:
+            for response in responses:
+                f.write(json.dumps(response, ensure_ascii=False) + "\n")
 
     def _save(self, results: dict[str, Any]) -> None:
         timeline_path = self.path / "timeline.json"

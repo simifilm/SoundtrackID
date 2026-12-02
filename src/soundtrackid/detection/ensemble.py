@@ -203,4 +203,5 @@ class EnsembleDetectionClient(BaseMusicDetectionClient):
             artist=artist,
             provider="ensemble",
             metadata={**merged, "agreement": agreement, "votes": public_votes},
+            responses=[r for _, result, _ in raw if result for r in result.responses],
         )

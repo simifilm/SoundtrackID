@@ -7,7 +7,11 @@ import tempfile
 from pathlib import Path
 
 from soundtrackid import paths
-from soundtrackid.detection.base import BaseMusicDetectionClient, RateLimitError
+from soundtrackid.detection.base import (
+    BaseMusicDetectionClient,
+    RateLimitError,
+    answer,
+)
 from soundtrackid.models import DetectionResult, MusicSegment, parse_year
 
 log = logging.getLogger(__name__)
@@ -107,23 +111,29 @@ class ShazamDetectionClient(BaseMusicDetectionClient):
                 ) from exc
 
     def detect(self, segment: MusicSegment) -> DetectionResult:
+        responses: list[dict] = []  # ShazamKit's answer, then shazamio's
         empty = DetectionResult(
-            segment=segment, title=None, artist=None, provider="shazam"
+            segment=segment,
+            title=None,
+            artist=None,
+            provider="shazam",
+            responses=responses,
         )
         # Try ShazamKit first (best source when available).
         if self._helper:
-            result, available = self._detect_shazamkit(self._helper, segment)
+            result, available = self._detect_shazamkit(self._helper, segment, responses)
             if result is not None:
                 return result  # a real match
             if available:
                 return empty  # ShazamKit worked and said "no match" — trust it
             # else: ShazamKit unavailable (202 / broke) -> fall through to shazamio
         # Fallback: shazamio.
-        return self._detect_shazamio(segment) or empty
+        return self._detect_shazamio(segment, responses) or empty
 
-    def _detect_shazamkit(self, helper: str, segment: MusicSegment):
+    def _detect_shazamkit(self, helper: str, segment: MusicSegment, responses: list):
         """Return (DetectionResult|None, available). available=False means ShazamKit
         couldn't run (missing entitlement/helper error) so the caller should fall back.
+        The helper's answer, if it gave one, is added to `responses`.
         """
         with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
             temp_path = f.name
@@ -144,6 +154,7 @@ class ShazamDetectionClient(BaseMusicDetectionClient):
             data = json.loads((proc.stdout or "").strip().splitlines()[-1])
         except (ValueError, IndexError):
             return None, False
+        responses.append(answer("shazam", segment, data))
 
         if data.get("title"):
             return (
@@ -157,6 +168,7 @@ class ShazamDetectionClient(BaseMusicDetectionClient):
                         "apple_music_url": data.get("appleMusicURL"),
                         "shazam_id": data.get("shazamID"),
                     },
+                    responses=responses,
                 ),
                 True,
             )
@@ -172,7 +184,11 @@ class ShazamDetectionClient(BaseMusicDetectionClient):
             return None, False
         return None, True  # {"result": null}: ShazamKit ran, no match
 
-    def _detect_shazamio(self, segment: MusicSegment) -> DetectionResult | None:
+    def _detect_shazamio(
+        self, segment: MusicSegment, responses: list
+    ) -> DetectionResult | None:
+        """Shazam's answer through shazamio, which is added to `responses`;
+        None when shazamio is missing or fails."""
         try:
             import asyncio
 
@@ -200,6 +216,7 @@ class ShazamDetectionClient(BaseMusicDetectionClient):
             raise
         except Exception:
             return None
+        responses.append(answer("shazam", segment, result))
 
         track = result.get("track")
         if not track:
@@ -208,6 +225,7 @@ class ShazamDetectionClient(BaseMusicDetectionClient):
                 title=None,
                 artist=None,
                 provider="shazam",
+                responses=responses,
             )
 
         album = release_year = None
@@ -251,4 +269,5 @@ class ShazamDetectionClient(BaseMusicDetectionClient):
                 "spotify_url": spotify_url,
                 "apple_music_url": apple_music_url,
             },
+            responses=responses,
         )

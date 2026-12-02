@@ -8,6 +8,7 @@ from soundtrackid.detection.base import (
     BaseMusicDetectionClient,
     ProviderAuthError,
     RateLimitError,
+    answer,
 )
 from soundtrackid.models import DetectionResult, MusicSegment, parse_year
 
@@ -38,10 +39,6 @@ class AudDDetectionClient(BaseMusicDetectionClient):
         """Identify music in segment using AudD."""
         import httpx
 
-        empty = DetectionResult(
-            segment=segment, title=None, artist=None, provider="audd"
-        )
-
         with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
             temp_path = f.name
             segment.write_wav(temp_path)
@@ -71,6 +68,14 @@ class AudDDetectionClient(BaseMusicDetectionClient):
         except ValueError as exc:
             # A server error page instead of an answer: also try again later.
             raise RateLimitError(f"AudD error: HTTP {resp.status_code}") from exc
+        responses = [answer("audd", segment, payload)]
+        empty = DetectionResult(
+            segment=segment,
+            title=None,
+            artist=None,
+            provider="audd",
+            responses=responses,
+        )
         status = payload.get("status")
         if status == "error":
             err = payload.get("error", {}) or {}
@@ -126,4 +131,5 @@ class AudDDetectionClient(BaseMusicDetectionClient):
                     f"https://musicbrainz.org/recording/{mb_id}" if mb_id else None
                 ),
             },
+            responses=responses,
         )

@@ -270,6 +270,18 @@ def test_choosing_no_film_leaves_the_form(page, fakes, tagged_video):
     expect(row_status(page)).to_have_text("Nothing chosen; the form is unchanged.")
 
 
+@pytest.mark.parametrize("name", ["title", "year", "director", "imdb_id", "tmdb_id"])
+def test_enter_in_a_field_looks_the_film_up_online(page, fakes, tagged_video, name):
+    fakes.candidates = [{"tmdb_id": 42, "title": "Sunset", "year": 1988}]
+    page.goto("/")
+    upload(page, tagged_video)
+
+    field(page, name).press("Enter")
+
+    expect(page.locator("#film-choose")).to_be_visible()
+    expect(page.locator("#fc-candidates button")).to_contain_text("Sunset (1988)")
+
+
 def test_look_up_online_finding_nothing_says_so(page, fakes, tagged_video):
     page.goto("/")
     upload(page, tagged_video)

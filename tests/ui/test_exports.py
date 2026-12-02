@@ -57,24 +57,32 @@ def test_a_click_elsewhere_closes_the_download_menu(page, run):
     expect(page.locator("#download-options")).to_be_hidden()
 
 
-def test_one_menu_is_open_at_a_time(page, run):
+def test_one_menu_offers_the_results_and_the_exports(page, runs, video):
+    run = make_run(
+        runs,
+        [cue(1, "Moonlight Serenade")],
+        video={"file": "source.mp4", "filmstrip": None, "fps": 10},
+    )
+    shutil.copy(video, run / "source.mp4")
     open_run(page)
+    menu = page.locator("#download-options")
+
     page.locator("#download-btn").click()
 
-    page.locator("#export-btn").click()
-
-    expect(page.locator("#export-options")).to_be_visible()
-    expect(page.locator("#download-options")).to_be_hidden()
-    page.locator("#export-btn").click()
-    expect(page.locator("#export-options")).to_be_hidden()
+    expect(page.locator(".results-actions .download-menu")).to_have_count(1)
+    expect(menu.locator("button")).to_have_text(
+        ["JSON", "CSV (spreadsheet)", "VIAN (project zip)", "MAVA (.mediapkg)"]
+    )
+    page.locator("#download-btn").click()
+    expect(menu).to_be_hidden()
 
 
 def test_the_mava_export_downloads_a_mediapkg(page, run):
     open_run(page)
-    menu = page.locator("#export-options")
+    menu = page.locator("#download-options")
     expect(menu).to_be_hidden()
 
-    page.locator("#export-btn").click()
+    page.locator("#download-btn").click()
     name, content = download(page, page.locator("#mava-export-btn").click)
 
     assert name == f"{run.name}.mediapkg"
@@ -92,7 +100,7 @@ def test_the_vian_export_downloads_a_project_for_the_runs_video(page, runs, vide
     shutil.copy(video, run / "source.mp4")
     open_run(page)
 
-    page.locator("#export-btn").click()
+    page.locator("#download-btn").click()
     name, content = download(page, page.locator("#vian-export-btn").click)
 
     assert name == f"{run.name}_vian_project.zip"
@@ -103,7 +111,7 @@ def test_the_vian_export_downloads_a_project_for_the_runs_video(page, runs, vide
 def test_without_its_video_a_run_has_no_vian_export(page, run):
     open_run(page)
 
-    page.locator("#export-btn").click()
+    page.locator("#download-btn").click()
 
     expect(page.locator("#vian-export-btn")).to_be_hidden()
     expect(page.locator("#mava-export-btn")).to_be_visible()
