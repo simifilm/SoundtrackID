@@ -322,7 +322,7 @@ or all others: `pytest -m browser`, `pytest -m "not browser"`.
 │   ├── exports.py              The CSV, VIAN (project zip) and MAVA (.mediapkg) exports
 │   └── metadata/               Film and composer enrichment
 │       ├── enricher.py         Looks up the composers of a run's cues
-│       ├── film.py             Film lookup: TMDb → Wikidata → imdbapi.dev
+│       ├── film.py             Film lookup: TMDb → Wikidata
 │       ├── music.py            Composer lookup: MusicBrainz → Wikidata
 │       ├── rights.py           Public domain or protected, from the authors' life years
 │       └── mp4_tags.py         Reads iTunes/Subler tags to pre-fill the film form

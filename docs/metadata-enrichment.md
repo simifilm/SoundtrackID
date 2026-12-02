@@ -122,8 +122,8 @@ release year in grey) and the **Rights** column: *Public domain*, *Protected* or
    Confirm film    │  Row pre-filled from the tags; the user edits it      │
                    │  "Look up online" → POST /film/search → the user      │
                    │    chooses a film or series → POST /film/lookup by    │
-                   │    its TMDb ID and media type (TMDb → Wikidata →      │
-                   │    imdbapi.dev), which replaces the fields            │
+                   │    its TMDb ID and media type (TMDb → Wikidata),      │
+                   │    which replaces the fields                          │
                    └───────────────────────────┬───────────────────────────┘
                                                ▼
                    ┌───────────────────────────────────────────────────────┐
@@ -146,13 +146,12 @@ table.
 
 ## Lookup chains
 
-### Film: TMDb → Wikidata → imdbapi.dev
+### Film: TMDb → Wikidata
 
 | Source | Role | Why |
 |---|---|---|
 | **TMDb** | Primary | Best coverage; reliable API; auth via v4 Bearer header (no key leakage into proxy logs) |
 | **Wikidata** | Strong secondary | Free, open SPARQL; good director death-year data via `wdt:P570` |
-| **imdbapi.dev** | Tertiary fallback | Unofficial, no SLA; only invoked when prior sources lack director or director death year; failures swallowed silently |
 
 Merge rule: first non-null value wins per field. The `sources` list records
 which API supplied which data. The IMDb and TMDb IDs given come last, kept only
@@ -170,15 +169,14 @@ TMDb chain for a film or series:
 3. A series: `/3/tv/{tmdb_id}/external_ids` for its IMDb ID, and
    `/3/tv/{tmdb_id}/aggregate_credits`, the crew of all its episodes, for its
    directors and composers, most episodes first. With a title and a year a
-   series is complete: Wikidata and imdbapi.dev are not asked, as they would
-   add one of its directors as the director.
+   series is complete: Wikidata is not asked, as it would add one of its
+   directors as the director.
 
 The films and series to choose from (`FilmLookup.search`): those the TMDb and
 IMDb IDs point to (a TMDb ID as both a film's and a series'), then up to 10
 title matches, films and series alternately, searched again without the year
 when none match with it. A series matches the year of any of its episodes. When
-TMDb has none (no key, no match, unreachable), the one film Wikidata and
-imdbapi.dev find.
+TMDb has none (no key, no match, unreachable), the one film Wikidata finds.
 
 ### Composer: MusicBrainz → Wikidata
 
@@ -266,8 +264,8 @@ points to it). A film found without TMDb also has
 ### `POST /film/lookup`
 
 JSON body with any of `imdb_id`, `tmdb_id`, `title`, `year`, and `media_type`
-(`"tv"` when the TMDb ID is a series'). Runs the film chain (TMDb → Wikidata →
-imdbapi.dev) and returns `{film: {...}}`; `502` on an unexpected failure.
+(`"tv"` when the TMDb ID is a series'). Runs the film chain (TMDb → Wikidata)
+and returns `{film: {...}}`; `502` on an unexpected failure.
 
 ### Composer progress
 
@@ -307,13 +305,10 @@ The analysis progress shows this as the **Identifying composers** step with a
   particular rarely have a label match for the form Shazam returns
   ("Symphony No. 9" vs the canonical Wikidata label). Any result from this
   fallback is rendered as low-confidence (grey italics), never as fact.
-- **imdbapi.dev is unofficial.** No SLA, has already migrated v1 → v2.
-  Treated as tertiary fallback only; failures are swallowed silently. If it
-  goes dark permanently, TMDb + Wikidata still carry the feature.
 - **Director death year is informational, not authoritative for PD.** It is
   kept in the film record but not shown: the operative PD date is the
   composer's death year.
-- **Series need TMDb.** Wikidata and imdbapi.dev are asked as for a film:
+- **Series need TMDb.** Wikidata is asked as for a film:
   Wikidata's title search finds films only, and for a series found by its IMDb
   ID it has no year (a series has a start date, not a publication date) and
   takes one of its many directors.
@@ -326,7 +321,7 @@ The analysis progress shows this as the **Identifying composers** step with a
 src/soundtrackid/metadata/
   __init__.py
   mp4_tags.py      # mutagen-based Subler-compatible MP4 atom reader
-  film.py          # TMDb + Wikidata + imdbapi.dev — FilmInfo + FilmLookup
+  film.py          # TMDb + Wikidata — FilmInfo + FilmLookup
   music.py         # MusicBrainz + Wikidata — ComposerInfo + MusicLookup
   enricher.py      # Pure orchestrator: composer lookup for a results dict
 
@@ -342,7 +337,7 @@ tests/metadata/
 ```
 
 The parsers are pure functions (`_parse_tmdb_movie`, `_parse_wikidata_film`,
-`_parse_imdbapi_title`, `_extract_authors`, `_artist_death`,
-`_parse_wikidata_composer`, …) and are unit-tested directly against checked-in
+`_extract_authors`, `_artist_death`, `_parse_wikidata_composer`, …) and are
+unit-tested directly against checked-in
 JSON fixtures. The lookup chains run against canned responses, so the tests
 need no network and no API keys (`uv run pytest tests/metadata/`).
