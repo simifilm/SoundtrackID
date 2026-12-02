@@ -550,6 +550,11 @@ tr.cue-detail td { background: #faf8ff; border-bottom: 1px solid #e9e5ff; paddin
 }
 .author-clock .author-death { color: #6d28d9; font-weight: 600; }
 .detail-copyright { font-size: 0.82rem; color: #4b5563; max-width: 30rem; line-height: 1.45; }
+.work-line, .recording-line { font-size: 0.82rem; color: #4b5563; padding: 0.1rem 0; }
+.work-line a, .recording-line a { color: #7c3aed; text-decoration: none; }
+.work-line a:hover, .recording-line a:hover { text-decoration: underline; }
+.recording-details { color: #9ca3af; }
+.detail-section .lookup-failed { font-size: 0.82rem; }
 
 /* Provider votes (inside the detail panel) */
 .vote-line { display: flex; gap: 0.5rem; align-items: baseline; font-size: 0.82rem; color: #4b5563; padding: 0.1rem 0; }
@@ -746,7 +751,7 @@ input.cell-edit {
 
 /* Title cell: cover, title, then the platform links at the cell's end, so a
    long title wraps beside them instead of pushing them onto a new line (under
-   the cover). Stacked in Tracks, side by side in the shorter Timeline rows. */
+   the cover). Stacked in Works, side by side in the shorter Timeline rows. */
 .title-cell { display: flex; align-items: center; }
 .title-text { flex: auto; }
 .track-links { display: flex; flex-direction: column; gap: 2px; margin-left: 0.5rem; }
@@ -1001,6 +1006,11 @@ td.composer-uncertain {
   font-style: italic;
   color: #9ca3af;
 }
+/* A Works row without a work found: recordings grouped by title and artist. */
+.title-text.work-unconfirmed { font-style: italic; color: #9ca3af; }
+/* The composer lookup failed (e.g. MusicBrainz busy), not "nothing found". */
+.lookup-failed { color: #ef4444; font-style: italic; }
+td .lookup-failed { cursor: help; }
 
 .empty-note {
   color: #a09cb8;

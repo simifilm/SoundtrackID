@@ -13,8 +13,8 @@ It runs in two places:
   one the user chooses replaces the row's fields. The confirmed film is passed
   to `/analyze` (each film of a batch to `/batches`), so the film year is known
   while matches are ranked.
-- **Composer** — automatically at the end of `/analyze` (and of `/resume`), for
-  every identified cue that carries an ISRC.
+- **Composer** — automatically at the end of `/analyze` (and of `/resume`), once
+  for every identified song one of whose cues carries an ISRC.
 
 ---
 
@@ -52,6 +52,8 @@ death year, not the director's.
   "composer_birth_year": 1946,
   "composer_death_year": 1991,
   "work_title": "Bohemian Rhapsody",
+  "work_url": "https://musicbrainz.org/work/…",
+  "iswcs": ["T-…"],
   "original_year": 1975,
   "composer_match": "isrc",
   "authors": [
@@ -72,6 +74,17 @@ death year, not the director's.
 }
 ```
 
+- `work_url` — the work's page on MusicBrainz (or on Wikidata, when the
+  Wikidata search found it): which work it is. Cues whose lookups found the same
+  work are one work in the Works view, also covers and recordings under another
+  title (see [Works](#works)).
+- `iswcs` — the work's ISWCs from MusicBrainz, the codes its collecting
+  societies register it under; sometimes more than one, as a work may be
+  registered twice.
+- `isrc_wikidata` — the Wikidata page of the recording with each of the song's
+  ISRCs (P1243), by ISRC, for those Wikidata has: few, as Wikidata holds tens of
+  thousands of ISRCs. Present also when nothing else was found; absent when no
+  ISRC is on Wikidata. The work's details link each recording's ISRC there.
 - `authors` — every composer, lyricist and writer of the work, with their life
   years. Performers are left out: their related right is shorter than the
   70-year term on the authors.
@@ -88,13 +101,22 @@ death year, not the director's.
   only finds the composer).
 - `original_year` — the work's first publication year (Wikidata), used to flag
   music that postdates the film: the cue's `anachronistic`, in the results and
-  the CSV, worked out (with the cue's `track_key`, which piece it is) whenever a
+  the CSV, worked out (with the cue's `track_key`, which work it is) whenever a
   run is read or saved, also after a hand edit.
 
-In the results table this fills the **Composer** column (with `+N` when the work
-has co-authors), the **Date** column (`original_year`, else the provider's
-release year in grey) and the **Rights** column: *Public domain*, *Protected* or
-*Unverified*, which opens the authors and a one-sentence explanation.
+A lookup that fails is not the same as finding nothing (`enrichment: null`):
+the song's cues get `{"lookup_error": "MusicBrainz is busy (HTTP 503), also
+after 3 retries"}` instead, which says which service failed and how (see
+[Errors](#errors)).
+
+In the Works view this fills the **Title** column (`work_title`, else the
+shortest title its recordings were identified by, in grey italics), the
+**Composer** column (with `+N` when the work has co-authors, or *Lookup failed*),
+the **Date** column (`original_year`, else the provider's release year in grey)
+and the **Rights** column: *Public domain*, *Protected* or *Unverified*, which
+opens the work's details: why its lookup failed, its page and ISWCs, the authors
+and a one-sentence explanation, and its recordings when it has several or one
+with an ISRC.
 
 `composer_match` distinguishes confidence:
 
@@ -130,7 +152,7 @@ release year in grey) and the **Rights** column: *Public domain*, *Protected* or
    Analyze         │  POST /analyze {staging_id, film} → analysis.analyze  │
                    │    ├─ pipeline.run(...) → cues; results.film = film   │
                    │    ├─ temporal re-rank using the film year            │
-                   │    └─ composer lookup for every cue with an ISRC      │
+                   │    └─ composer lookup for every song with an ISRC     │
                    │       (SSE step "enriching", detail "i/total")        │
                    │                                                       │
                    │  results.json written once, when the run is complete  │
@@ -187,9 +209,10 @@ TMDb has none (no key, no match, unreachable), the one film Wikidata finds.
 | **Wikidata (title+artist search)** | Last resort, low confidence | Both MusicBrainz routes miss. Finds only the composer, so the author list is flagged partial; tagged `"search"` |
 | **Wikidata (P434 cross-ref)** | Life-year top-up | MusicBrainz lacks an author's birth or death year — looked up by **MusicBrainz artist ID** via Wikidata's P434 property, *not* by name (avoids name collisions like multiple "Hans Zimmer"). Not for bands: their dates are founding and break-up |
 | **Wikidata (work date)** | `original_year` | Earliest publication or inception date of a work with this title by the composer or the identified artist |
+| **Wikidata (ISRC)** | `isrc_wikidata` | The items with one of the song's ISRCs (P1243): each recording's page, one query per song |
 
-Only cues with an ISRC are looked up; cues without one keep no composer unless
-it is entered by hand.
+A song is looked up when one of its cues has an ISRC, and the result holds for
+all its cues; a song without any keeps no composer unless it is entered by hand.
 
 MusicBrainz ISRC chain:
 1. `GET /ws/2/isrc/{isrc}` → recordings (note: no `inc` param — recordings nest directly)
@@ -199,7 +222,35 @@ MusicBrainz ISRC chain:
 
 MusicBrainz is rate-limited to **1 req/sec** with a polite User-Agent header.
 Each lookup instance waits out the second since its last call; cache hits skip
-the wait. A 503 (MusicBrainz throttling) or a network error is retried once.
+the wait.
+
+### Errors
+
+A request to MusicBrainz or Wikidata that gets no answer, a busy answer (503,
+429) or a server error (500, 502, 504) is asked again after 2, 5 and 10 s, or
+as long as the service asks to wait (`Retry-After`, up to 60 s); each retry is
+logged. When it still fails, or for any other error (such as 400), the lookup of
+that song stops with `LookupFailed`: its cues get `lookup_error`, a warning is
+logged, and the other songs are looked up on. It doesn't fall back to the work
+by title, which would hide the failure behind a less certain match. A 404 is
+not an error: the service doesn't know the ISRC or entry.
+
+### Works
+
+Which work a cue is (`track_key`, `derived.py`) is worked out in two steps:
+
+1. **Songs.** Cues are one song when they share an ISRC (one recording, which
+   the providers may title or credit differently), or their artist and their
+   title without a version tag: "(Album Version)", "(Extended)", "[Live]",
+   "- Remastered 2011", "(Mono)" and the like. Other additions to a title stay,
+   as they tell songs apart: "Main Title (From 'Star Wars')" isn't "Main Title
+   (From 'Superman')". Each song is looked up once.
+2. **Works.** Songs whose lookups found the same work (`work_url`) are one
+   work: covers by other artists, and recordings under another title. A song
+   without a work found is its own entry.
+
+A hand edit of a recording's title keeps the work found for it; choosing
+another song for a segment (Timeline → Alternatives) looks it up again.
 
 ### Intra-run caching
 
@@ -211,8 +262,8 @@ the wait. A 503 (MusicBrainz throttling) or a network error is retried once.
 - `artist MBID → (birth, death)` from Wikidata
 - `(title, names) → original_year`
 
-The enricher also looks up each piece only once: cues with the same title and
-artist share one result.
+The enricher also looks up each song only once (see [Works](#works)): its cues
+share one result.
 
 A film with 30 cues built around 5 unique composers issues roughly **20 API
 calls instead of ~150**.
@@ -271,8 +322,8 @@ and returns `{film: {...}}`; `502` on an unexpected failure.
 
 The composer lookup has no endpoint of its own. The jobs `/analyze` and
 `/resume` start stream it (`GET /jobs/{id}/events`) as
-`{"step": "enriching", "detail": "<done>/<total>"}` events, counting unique
-tracks (a piece that recurs in the film is looked up once).
+`{"step": "enriching", "detail": "<done>/<total>"}` events, counting songs (a
+song that recurs in the film is looked up once).
 
 ---
 
@@ -331,7 +382,7 @@ tests/metadata/
   test_film_lookup.py        # The film chain over a fake API
   test_music_lookup.py       # The composer chain over a fake API
   test_mp4_tags.py           # Tags written into a generated video
-  test_enricher_dedup.py     # One lookup per unique piece
+  test_enricher_dedup.py     # One lookup per song; a failed one says why
   mock_http.py               # The fake API (httpx.MockTransport)
   fixtures/                  # API response samples
 ```

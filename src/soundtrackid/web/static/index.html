@@ -290,12 +290,12 @@
       </div>
 
       <div id="results-tabs" class="results-tabs" style="display:none">
-        <button type="button" class="results-tab active" data-view="tracks">Tracks</button>
+        <button type="button" class="results-tab active" data-view="tracks">Works</button>
         <button type="button" class="results-tab" data-view="timeline">Timeline</button>
         <button type="button" class="results-tab" data-view="classes">Classes</button>
       </div>
 
-      <!-- Tracks report: one entry per unique piece, with full metadata + rights -->
+      <!-- Works report: one entry per work, its recordings together, with full metadata + rights -->
       <div id="tracks-view">
         <table id="tracks-table">
           <thead>
@@ -342,11 +342,6 @@
         <div class="download-options" id="download-options" role="menu" hidden>
           <button type="button" role="menuitem" data-format="json">JSON</button>
           <button type="button" role="menuitem" data-format="csv">CSV (spreadsheet)</button>
-        </div>
-      </div>
-      <div class="download-menu">
-        <button class="download-btn" id="export-btn" aria-haspopup="menu" aria-expanded="false">Export ▾</button>
-        <div class="download-options" id="export-options" role="menu" hidden>
           <button type="button" role="menuitem" id="vian-export-btn" title="A VIAN project with the music cues as a track, for VIAN's Import project (together with the video)">VIAN (project zip)</button>
           <button type="button" role="menuitem" id="mava-export-btn" title="A .mediapkg, MAVA's exchange format, with the music cues as a track">MAVA (.mediapkg)</button>
         </div>

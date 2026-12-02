@@ -26,8 +26,9 @@ don't have to install anything else.
    short gaps are bridged.
 4. **Identify** — each cue is matched against a music database, the same way a phone
    recognises a song playing in the room.
-5. **Look up composers** — for every identified cue with an ISRC, the composer and their
-   year of death are looked up automatically.
+5. **Look up composers** — for every identified song with an ISRC, the work it is, its
+   composer and their year of death are looked up automatically. The recordings of one
+   work are listed together.
 
 ---
 
@@ -103,8 +104,15 @@ time shows as under way, and can't be continued or deleted until it ends.
 Detected cues appear in a list, with a minimap and a filmstrip of the whole film below
 it. Hovering a cue shows a preview of that moment in the video.
 
+**Works** lists each work once, with all its recordings: versions such as "(Album
+Version)" or "- Remastered 2011", a recording the providers name differently, and covers
+the composer lookup found to be the same work. A work's details list its ISWC and its
+recordings, each ISRC linked to the recording's Wikidata page where Wikidata has one. Without a work found, recordings are grouped by title and artist, and the title
+is shown in grey italics. **Timeline** lists every cue, each with its own recording.
+
 When the analysis is done, a **Download results** button appears — choose JSON or CSV
-(a spreadsheet). Both hold the same results, including your edits. Earlier analyses stay
+(a spreadsheet), or export a VIAN project or a MAVA `.mediapkg`. JSON and CSV hold the
+same results, including your edits. Earlier analyses stay
 listed under **Recent runs** and can be downloaded again at any time. A batch is listed
 as one entry: click it to show its films, each with its run, or why it has none, or
 open its page. Next to **Delete all runs**, Recent runs shows how much space the runs
@@ -114,7 +122,8 @@ take on disk, their videos above all.
 
 Before the analysis starts, a **Confirm the films or series** table shows, for each film, the
 details read from its file's own tags. Correct or complete them, or click a film's **Look up
-online** and choose the film or series from the ones found, which then replaces its details. The
+online** (or press Enter in one of its fields) and choose the film or series from the ones
+found, which then replaces its details. The
 year matters: it is used to flag music that was released after the film.
 The composers are then looked up automatically during the analysis:
 
@@ -122,7 +131,10 @@ The composers are then looked up automatically during the analysis:
 - **Composer** — the work's authors (composer, lyricist), its title and their years of
   death, and from those whether the work is in the public domain (the **Rights**
   column). Results found through a reliable match are shown as-is; uncertain matches
-  are shown in grey italics. Only cues with an ISRC are looked up.
+  are shown in grey italics. A song is looked up when one of its cues has an ISRC;
+  the result holds for its cues without one. When the lookup fails, for instance
+  because MusicBrainz is busy, the Composer column says **Lookup failed** and the
+  work's details say why.
 
 > **Note:** whether the music is in the public domain depends on the **composer's** year
 > of death, not the director's. The film header shows the director's year of death only

@@ -65,6 +65,7 @@ def analyze(
             container_tags=film,
         )
         output.video_name = run.name
+        run.add_responses(output.responses)
         results = output.to_dict()
         for cue in results["cues"]:
             clip = output.pending_audio.get(cue["segment_id"])
@@ -249,6 +250,11 @@ def resume(
         except Exception:
             log.exception("Identifying %s failed", cue.get("segment_id"))
             continue  # stays pending: a later resume tries again
+        if det.responses:
+            # The clip starts at 0 s: its answers say where it is in the film.
+            start, end = cue["start"], cue["start"] + cue["duration"]
+            at = {"start": round(start, 3), "end": round(end, 3)}
+            run.add_responses([r | at for r in det.responses])
         if det.title:
             fields = match_fields(det)
             cue.update(fields, alternatives=alternatives([fields]))
