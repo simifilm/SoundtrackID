@@ -290,6 +290,7 @@ footer a { color: inherit; }
 .fc-id-link:hover { color: #4c1d95; }
 .fc-id-link:not([href]) { display: none; }
 #fc-status { display: block; min-height: 1.1em; margin: 0.75rem 0 0; font-size: 0.8rem; color: #6b7280; }
+#fc-add { margin-right: auto; }   /* apart from Cancel and Start, at the left */
 .fc-actions { display: flex; gap: 0.6rem; justify-content: flex-end; margin-top: 0.75rem; flex-wrap: wrap; }
 .fc-actions[hidden], .steps[hidden] { display: none; }
 

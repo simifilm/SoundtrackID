@@ -6,6 +6,7 @@
 // full record read or looked up) and its row's elements.
 let pendingFilms = [];
 let choosingFor = null;   // the film whose choice among those found online is open
+let uploads = Promise.resolve();   // the films' uploads, one after another
 
 const filmConfirm = document.getElementById('film-confirm');
 const fcFilms     = document.getElementById('fc-films');
@@ -15,21 +16,30 @@ const FC_FIELDS = ['title', 'year', 'director', 'imdb_id', 'tmdb_id'];
 
 // Step 1: a row per file, each filled in once its upload is staged; they are
 // uploaded one after another. `skipped`: the files that are no film.
-async function beginIdentify(files, skipped = []) {
+function beginIdentify(files, skipped = []) {
   errorArea.style.display = 'none';
   document.getElementById('history-panel').style.display = 'none';
   dropZone.style.display = 'none';
   progressView.style.display = 'none';
   resultsView.style.display = 'none';
   fcFilms.querySelectorAll('.fc-film').forEach(row => row.remove());
-  pendingFilms = files.map(addFilm);
+  pendingFilms = [];
+  uploads = Promise.resolve();   // not after the upload of a file cancelled
+  filmConfirm.style.display = 'block';
+  addFiles(files, skipped);
+}
+
+// More films to confirm, from the start or "Add films": rows after the others',
+// uploaded after theirs.
+function addFiles(files, skipped) {
+  const added = files.map(addFilm);
+  pendingFilms.push(...added);
   fcStatus.textContent = skipped.length
     ? `Not video or audio, left out: ${skipped.map(f => f.name).join(', ')}`
     : '';
   updateStart();
-  filmConfirm.style.display = 'block';
-  for (const entry of [...pendingFilms]) {
-    if (pendingFilms.includes(entry)) await stage(entry);   // not removed meanwhile
+  for (const entry of added) {
+    uploads = uploads.then(() => pendingFilms.includes(entry) && stage(entry));   // not removed meanwhile
   }
 }
 
@@ -321,4 +331,13 @@ dropZone.addEventListener('drop', e => {
 });
 fileInput.addEventListener('change', () => {
   if (fileInput.files.length && !takeFiles(fileInput.files)) fileInput.value = '';
+});
+
+// "Add films" while confirming.
+const fcAddInput = document.getElementById('fc-add-input');
+document.getElementById('fc-add').addEventListener('click', () => fcAddInput.click());
+fcAddInput.addEventListener('change', () => {
+  const files = Array.from(fcAddInput.files);
+  fcAddInput.value = '';   // so the same file can be chosen again
+  addFiles(files.filter(isMediaFile), files.filter(f => !isMediaFile(f)));
 });
