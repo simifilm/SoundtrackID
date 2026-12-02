@@ -32,8 +32,9 @@ function dropdownMenu(button, options) {
   });
 }
 
-// Download results as JSON or CSV. Both come from the run's saved results, so
-// they hold the same data, also after edits and a resume.
+// One menu downloads the results as JSON or CSV, or exports them for VIAN or
+// MAVA. JSON and CSV come from the run's saved results, so they hold the same
+// data, also after edits and a resume.
 const downloadOptions = document.getElementById('download-options');
 dropdownMenu(downloadBtn, downloadOptions);
 downloadOptions.addEventListener('click', async e => {
@@ -46,8 +47,7 @@ downloadOptions.addEventListener('click', async e => {
   await triggerDownload(content, `${currentVideoName}_results.${format}`, 'application/json');
 });
 
-// The exports for VIAN (a project zip) and MAVA (a .mediapkg), in a menu too.
-dropdownMenu(document.getElementById('export-btn'), document.getElementById('export-options'));
+// The exports for VIAN (a project zip) and MAVA (a .mediapkg).
 async function downloadExport(tool, path, suffix) {
   if (!currentVideoName) return;
   const res = await fetch(`/output/${encodeURIComponent(currentVideoName)}/${path}`);

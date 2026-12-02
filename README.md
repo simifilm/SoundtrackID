@@ -110,7 +110,8 @@ recordings, each ISRC linked to the recording's Wikidata page where Wikidata has
 is shown in grey italics. **Timeline** lists every cue, each with its own recording.
 
 When the analysis is done, a **Download results** button appears — choose JSON or CSV
-(a spreadsheet). Both hold the same results, including your edits. Earlier analyses stay
+(a spreadsheet), or export a VIAN project or a MAVA `.mediapkg`. JSON and CSV hold the
+same results, including your edits. Earlier analyses stay
 listed under **Recent runs** and can be downloaded again at any time. A batch is listed
 as one entry: click it to show its films, each with its run, or why it has none, or
 open its page. Next to **Delete all runs**, Recent runs shows how much space the runs
@@ -120,7 +121,8 @@ take on disk, their videos above all.
 
 Before the analysis starts, a **Confirm the films or series** table shows, for each film, the
 details read from its file's own tags. Correct or complete them, or click a film's **Look up
-online** and choose the film or series from the ones found, which then replaces its details. The
+online** (or press Enter in one of its fields) and choose the film or series from the ones
+found, which then replaces its details. The
 year matters: it is used to flag music that was released after the film.
 The composers are then looked up automatically during the analysis:
 

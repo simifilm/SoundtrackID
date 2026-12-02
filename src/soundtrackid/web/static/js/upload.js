@@ -64,6 +64,12 @@ function addFilm(file) {
     linkFilmIds(entry);
   });
   entry.fields.year.addEventListener('input', () => markYear(entry));
+  // Enter in any of the film's fields looks it up, as "Look up online" does.
+  for (const input of Object.values(entry.fields)) {
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.isComposing) lookUp(entry);
+    });
+  }
   tbody.querySelector('.fc-lookup').addEventListener('click', () => lookUp(entry));
   tbody.querySelector('.fc-remove').addEventListener('click', () => removeFilm(entry));
   setEnabled(entry, false);
