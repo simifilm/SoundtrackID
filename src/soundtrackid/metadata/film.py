@@ -10,7 +10,7 @@ from typing import Any
 
 import httpx
 
-from soundtrackid.metadata import USER_AGENT, escape_sparql_string
+from soundtrackid.metadata import USER_AGENT, escape_sparql_string, sparql_labels
 from soundtrackid.models import parse_year
 
 log = logging.getLogger(__name__)
@@ -581,21 +581,21 @@ SELECT ?filmLabel ?pubdate ?director ?directorLabel ?death ?imdb WHERE {{
     OPTIONAL {{ ?director wdt:P570 ?death. }}
   }}
   OPTIONAL {{ ?film wdt:P345 ?imdb. }}
-  SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en". }}
+  SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en,mul". }}
 }}
 LIMIT 1
 """.strip()
 
 
 def _sparql_film_by_title(title: str, year: int | None) -> str:
-    safe_title = escape_sparql_string(title)
     year_clause = ""
     if year:
         year_clause = f"FILTER(YEAR(?pubdate) = {year})"
     return f"""
 SELECT ?filmLabel ?pubdate ?director ?directorLabel ?death ?imdb WHERE {{
+  VALUES ?title {{ {sparql_labels(title)} }}
   ?film wdt:P31/wdt:P279* wd:Q11424;
-        rdfs:label "{safe_title}"@en.
+        rdfs:label ?title.
   OPTIONAL {{ ?film wdt:P577 ?pubdate. }}
   {year_clause}
   OPTIONAL {{
@@ -603,7 +603,7 @@ SELECT ?filmLabel ?pubdate ?director ?directorLabel ?death ?imdb WHERE {{
     OPTIONAL {{ ?director wdt:P570 ?death. }}
   }}
   OPTIONAL {{ ?film wdt:P345 ?imdb. }}
-  SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en". }}
+  SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en,mul". }}
 }}
 LIMIT 1
 """.strip()

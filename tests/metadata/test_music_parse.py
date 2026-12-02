@@ -10,6 +10,8 @@ from soundtrackid.metadata.music import (
     _parse_life_years,
     _parse_wikidata_composer,
     _score_work_authors,
+    _sparql_work_by_title_artist,
+    _sparql_work_year_by_title_people,
 )
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -198,3 +200,28 @@ def test_score_tolerates_misspelled_compound_surname():
 def test_score_zero_without_artist():
     authors = [_author("Someone", ["composer"], 1900)]
     assert _score_work_authors(authors, None) == 0
+
+
+SERENADE = '"Moonlight Serenade"@en "Moonlight Serenade"@mul'
+MILLER = '"Glenn Miller"@en "Glenn Miller"@mul'
+
+
+def test_the_wikidata_work_query_finds_and_names_it_in_english_or_all_languages():
+    """Wikidata keeps many a title and name only for all languages ("mul"): in
+    English alone, the work wouldn't be found, its or its composer's name would
+    be its Q-ID."""
+    query = _sparql_work_by_title_artist("Moonlight Serenade", "Glenn Miller")
+
+    assert f"VALUES ?title {{ {SERENADE} }}" in query
+    assert f"VALUES ?artist {{ {MILLER} }}" in query
+    assert 'bd:serviceParam wikibase:language "en,mul".' in query
+
+
+def test_the_wikidata_work_year_query_finds_it_in_english_or_all_languages():
+    query = _sparql_work_year_by_title_people(
+        "Moonlight Serenade", ["Glenn Miller", "Mitchell Parish"]
+    )
+
+    assert f"VALUES ?title {{ {SERENADE} }}" in query
+    names = f'{MILLER} "Mitchell Parish"@en "Mitchell Parish"@mul'
+    assert f"VALUES ?pname {{ {names} }}" in query

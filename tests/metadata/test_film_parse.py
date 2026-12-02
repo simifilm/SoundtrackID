@@ -103,5 +103,17 @@ def test_wikidata_queries_keep_what_the_user_typed_inside_their_strings():
     title_query = _sparql_film_by_title('Say "No" \\ Yes', None)
     imdb_query = _sparql_film_by_imdb('tt1" \\')
 
-    assert 'rdfs:label "Say \\"No\\" \\\\ Yes"@en.' in title_query
+    assert '"Say \\"No\\" \\\\ Yes"@en "Say \\"No\\" \\\\ Yes"@mul' in title_query
     assert 'wdt:P345 "tt1\\" \\\\".' in imdb_query
+
+
+def test_wikidata_queries_find_and_name_the_film_in_english_or_all_languages():
+    """Wikidata keeps many a title and name only for all languages ("mul"),
+    e.g. Pulp Fiction's: in English alone, the title search would find no film,
+    and its name would be its Q-ID."""
+    title_query = _sparql_film_by_title("Pulp Fiction", 1994)
+
+    assert 'VALUES ?title { "Pulp Fiction"@en "Pulp Fiction"@mul }' in title_query
+    assert "rdfs:label ?title." in title_query
+    for query in (_sparql_film_by_imdb("tt0110912"), title_query):
+        assert 'bd:serviceParam wikibase:language "en,mul".' in query
