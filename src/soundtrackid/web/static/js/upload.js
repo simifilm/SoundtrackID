@@ -29,7 +29,7 @@ function beginIdentify(files, skipped = []) {
   addFiles(files, skipped);
 }
 
-// More films to confirm, from the start or "Add films": rows after the others',
+// More films to confirm, from the start or "Add files": rows after the others',
 // uploaded after theirs.
 function addFiles(files, skipped) {
   const added = files.map(addFilm);
@@ -117,7 +117,7 @@ function removeFilm(entry) {
 // One film is analyzed on its own, several as a batch.
 function updateStart() {
   fcStart.textContent = pendingFilms.length > 1
-    ? `Start batch (${pendingFilms.length} films)`
+    ? `Start batch (${pendingFilms.length} files)`
     : 'Start analysis';
 }
 
@@ -193,7 +193,7 @@ function lookUp(entry) {
         entry.status.textContent = 'Nothing found online. Please fill in manually.';
         return;
       }
-      entry.status.textContent = 'Choose the film or series.';
+      entry.status.textContent = 'Choose the match.';
       showCandidates(entry, candidates);
     })
     .catch(err => {
@@ -205,7 +205,7 @@ function lookUp(entry) {
 
 function showCandidates(entry, candidates) {
   choosingFor = entry;
-  fcChooseTitle.textContent = `Choose the film or series of ${entry.file.name}`;
+  fcChooseTitle.textContent = `Choose the match for ${entry.file.name}`;
   fcCandidates.replaceChildren(...candidates.map(c => {
     const poster = c.poster_url
       ? Object.assign(fcElement('img', 'fc-poster'), { src: c.poster_url, alt: '' })
@@ -339,7 +339,7 @@ fileInput.addEventListener('change', () => {
   if (fileInput.files.length && !takeFiles(fileInput.files)) fileInput.value = '';
 });
 
-// "Add films" while confirming.
+// "Add files" while confirming.
 const fcAddInput = document.getElementById('fc-add-input');
 document.getElementById('fc-add').addEventListener('click', () => fcAddInput.click());
 fcAddInput.addEventListener('change', () => {

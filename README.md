@@ -26,7 +26,7 @@ don't have to install anything else.
    short gaps are bridged.
 4. **Identify** — each cue is matched against a music database, the same way a phone
    recognises a song playing in the room.
-5. **Look up composers** — for every identified song with an ISRC, the work it is, its
+5. **Look up composers** — for every identified song, the work it is, its
    composer and their year of death are looked up automatically. The recordings of one
    work are listed together.
 
@@ -56,6 +56,11 @@ Download the latest release, then follow the installer.
 
 1. Download `SoundtrackID_<version>_aarch64.dmg` from the latest release.
 2. Open it and drag **SoundtrackID** into your `Applications` folder.
+
+#### Updates
+
+When the app starts, it checks GitHub for a newer release and offers to open its
+download page. Install it the same way, over the old version.
 
 
 ## Usage
@@ -88,7 +93,7 @@ ended, its page also offers:
 | Chunk Duration | 30 s | Longest piece of a cue sent for identification — long cues are split, so a change of track inside a cue is caught; shorter means more requests |
 | Hop Size | 5 s | Step between the overlapping windows scored for music — smaller places cue boundaries more precisely but takes longer |
 | Music Threshold | 20 % | How likely a window must be music to count as music; lower values catch more music, but also more false positives |
-| Music classes | Music | The classifier's classes whose probabilities, added up, make that likelihood — e.g. add *A capella* when singing alone is missed. Not saved: the app starts with Music again |
+| Sound Classes | Music | The classifier's classes whose probabilities, added up, make that likelihood — e.g. add *A capella* when singing alone is missed. Not saved: the app starts with Music again |
 | Bridge Gaps | 0 hops | Joins clips of the same track across up to this many non-music hops |
 
 Long films take a while: every cue has to be looked up individually, and the music
@@ -120,10 +125,11 @@ take on disk, their videos above all.
 
 ### Metadata enrichment
 
-Before the analysis starts, a **Confirm the films or series** table shows, for each film, the
-details read from its file's own tags. Correct or complete them, or click a film's **Look up
-online** (or press Enter in one of its fields) and choose the film or series from the ones
-found, which then replaces its details. The
+Before the analysis starts, a **Confirm the file details** table shows, for each film, the
+details read from its file's own tags; without a title there, the file's name is taken,
+less its extension and with spaces for underscores. Correct or complete them, or click a
+film's **Look up online** (or press Enter in one of its fields) and choose the film or
+series from the ones found, which then replaces its details. The
 year matters: it is used to flag music that was released after the film.
 The composers are then looked up automatically during the analysis:
 
@@ -131,10 +137,11 @@ The composers are then looked up automatically during the analysis:
 - **Composer** — the work's authors (composer, lyricist), its title and their years of
   death, and from those whether the work is in the public domain (the **Rights**
   column). Results found through a reliable match are shown as-is; uncertain matches
-  are shown in grey italics. A song is looked up when one of its cues has an ISRC;
-  the result holds for its cues without one. When the lookup fails, for instance
-  because MusicBrainz is busy, the Composer column says **Lookup failed** and the
-  work's details say why.
+  are shown in grey italics, with a tooltip that says how they were found. A song is
+  looked up by the ISRC of one of its cues, and by its title and artist when none has
+  one or it leads to no authors; the result holds for all its cues. When the lookup
+  fails, for instance because MusicBrainz is busy, the Composer column says **Lookup
+  failed** and the work's details say why.
 
 > **Note:** whether the music is in the public domain depends on the **composer's** year
 > of death, not the director's. The film header shows the director's year of death only
@@ -152,7 +159,7 @@ audio, which is what makes them usable on film soundtracks at all.
 |---|---|
 | **ACRCloud** | Finds the most music. Matches often come with Spotify, YouTube and MusicBrainz links, which are saved into the results. Needs an account. |
 | **Shazam** | Preselected in the app, and needs no account. |
-| **AudD** | Needs an API token. Matches come with a MusicBrainz link and usually an ISRC, which the composer lookup needs. |
+| **AudD** | Needs an API token. Matches come with a MusicBrainz link and usually an ISRC, which gives the surest composer lookup. |
 
 Tick two or more and they vote: each cue gets the answer most of them agree on, with a
 badge showing how many agreed. Keys for ACRCloud and AudD are entered under
@@ -376,7 +383,8 @@ git push origin v0.3.0
 
 The workflow builds the signed macOS DMG and the Windows installer and attaches them to
 a draft release `v0.3.0`; it stops if that release already exists. Review the draft on
-the [releases page](https://github.com/simifilm/SoundtrackID/releases) and publish it.
+the [releases page](https://github.com/simifilm/SoundtrackID/releases), untick **Set as a
+pre-release** (the app doesn't tell its users about pre-releases) and publish it.
 
 > **Note:** the rest of this chapter describes what needs to be done to build a release
 > manually.

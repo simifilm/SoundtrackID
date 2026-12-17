@@ -9,12 +9,13 @@ It runs in two places:
 
 - **Film** — before the analysis starts, in the **Confirm the films or series**
   table, a row per film. The fields are pre-filled from the video file's MP4
-  tags; **Look up online** lists the films and series they may mean, and the
-  one the user chooses replaces the row's fields. The confirmed film is passed
-  to `/analyze` (each film of a batch to `/batches`), so the film year is known
-  while matches are ranked.
+  tags, the title from the file's name where they have none (without its
+  extension, each `_` a space); **Look up online** lists the films and series
+  they may mean, and the one the user chooses replaces the row's fields. The
+  confirmed film is passed to `/analyze` (each film of a batch to `/batches`),
+  so the film year is known while matches are ranked.
 - **Composer** — automatically at the end of `/analyze` (and of `/resume`), once
-  for every identified song one of whose cues carries an ISRC.
+  for every identified song.
 
 ---
 
@@ -118,14 +119,16 @@ opens the work's details: why its lookup failed, its page and ISWCs, the authors
 and a one-sentence explanation, and its recordings when it has several or one
 with an ISRC.
 
-`composer_match` distinguishes confidence:
+`composer_match` distinguishes confidence; a tooltip on the grey italics says how the
+composer was found, and how confident that is:
 
 | Value | Confidence | Provenance | UI |
 |---|---|---|---|
 | `"isrc"` | High | MusicBrainz ISRC chain | Normal styling |
+| `"recording"` | Medium | MusicBrainz recording found by title and performer | Grey italics |
 | `"work"` | Medium | MusicBrainz work found by title, matched against the artist | Grey italics |
 | `"search"` | Low | Wikidata title+artist search | Grey italics |
-| `null` | None | No source had a hit | Empty cell |
+| `null` | None | No source had a hit, or the composer was edited by hand | Empty cell, or the edited composer in normal styling |
 
 ---
 
@@ -138,10 +141,11 @@ with an ISRC.
                    │    • ©nam → title    ©day → year                      │
                    │    • iTunMOVI plist → director                        │
                    │    • ----:com.apple.iTunes: → IMDb/TMDb IDs           │
+                   │  No title in them → from the file's name              │
                    └───────────────────────────┬───────────────────────────┘
                                                ▼
                    ┌───────────────────────────────────────────────────────┐
-   Confirm film    │  Row pre-filled from the tags; the user edits it      │
+   Confirm film    │  Row pre-filled with these; the user edits it         │
                    │  "Look up online" → POST /film/search → the user      │
                    │    chooses a film or series → POST /film/lookup by    │
                    │    its TMDb ID and media type (TMDb → Wikidata),      │
@@ -152,7 +156,7 @@ with an ISRC.
    Analyze         │  POST /analyze {staging_id, film} → analysis.analyze  │
                    │    ├─ pipeline.run(...) → cues; results.film = film   │
                    │    ├─ temporal re-rank using the film year            │
-                   │    └─ composer lookup for every song with an ISRC     │
+                   │    └─ composer lookup for every song                  │
                    │       (SSE step "enriching", detail "i/total")        │
                    │                                                       │
                    │  results.json written once, when the run is complete  │
@@ -205,20 +209,32 @@ TMDb has none (no key, no match, unreachable), the one film Wikidata finds.
 | Source | Role | When |
 |---|---|---|
 | **MusicBrainz (ISRC chain)** | Primary, high confidence | The cue has an ISRC; tagged `composer_match: "isrc"` |
-| **MusicBrainz (work by title)** | Fallback, medium confidence | The ISRC chain finds no composer (common for reissues missing from MusicBrainz). Searches works by the cue's title and keeps the one whose authors best match the identified artist (up to 4 candidates; at least one name must match); tagged `"work"` |
-| **Wikidata (title+artist search)** | Last resort, low confidence | Both MusicBrainz routes miss. Finds only the composer, so the author list is flagged partial; tagged `"search"` |
+| **MusicBrainz (recording by title and performer)** | Fallback, medium confidence | The song has no ISRC, or one that leads to no authors (a compilation's or reissue's is often missing from MusicBrainz, or its recording is linked to no work). Also finds covers, whose performer isn't an author; tagged `"recording"` |
+| **MusicBrainz (work by title)** | Fallback, medium confidence | The recording isn't found either (common for reissues missing from MusicBrainz). Searches works by the cue's title and keeps the one whose authors best match the identified artist (up to 4 candidates; at least one name must match); tagged `"work"` |
+| **Wikidata (title+artist search)** | Last resort, low confidence | All MusicBrainz routes miss. Finds only the composer, so the author list is flagged partial; tagged `"search"` |
 | **Wikidata (P434 cross-ref)** | Life-year top-up | MusicBrainz lacks an author's birth or death year — looked up by **MusicBrainz artist ID** via Wikidata's P434 property, *not* by name (avoids name collisions like multiple "Hans Zimmer"). Not for bands: their dates are founding and break-up |
 | **Wikidata (work date)** | `original_year` | Earliest publication or inception date of a work with this title by the composer or the identified artist |
 | **Wikidata (ISRC)** | `isrc_wikidata` | The items with one of the song's ISRCs (P1243): each recording's page, one query per song |
 
-A song is looked up when one of its cues has an ISRC, and the result holds for
-all its cues; a song without any keeps no composer unless it is entered by hand.
+A song is looked up by the first ISRC its cues have, if any, and the result
+holds for all its cues.
 
 MusicBrainz ISRC chain:
 1. `GET /ws/2/isrc/{isrc}` → recordings (note: no `inc` param — recordings nest directly)
 2. `GET /ws/2/recording/{rec_id}?inc=work-rels` → linked work
 3. `GET /ws/2/work/{work_id}?inc=artist-rels` → author relations (composer, lyricist, writer) → artist MBIDs + work title
 4. `GET /ws/2/artist/{artist_id}?inc=url-rels` → `life-span` and the Wikidata link, per author
+
+MusicBrainz recording search:
+1. `GET /ws/2/recording?query=recording:"{title}" AND artist:"{performer}"` →
+   up to 100 recordings, the title without version tag and the performer the
+   first of the artists the provider credits. Kept are those with the same title
+   and performer, whatever their case, accents, punctuation and version tag
+2. `GET /ws/2/recording/{rec_id}?inc=work-rels` → linked work, for up to 5 of
+   them, those on the most releases first: they are the best kept. Many
+   recordings are linked to no work, and some to a wrong one, so the work most
+   of them are of is taken, as soon as two agree
+3. The work and its authors, as steps 3 and 4 above
 
 MusicBrainz is rate-limited to **1 req/sec** with a polite User-Agent header.
 Each lookup instance waits out the second since its last call; cache hits skip
@@ -231,9 +247,9 @@ A request to MusicBrainz or Wikidata that gets no answer, a busy answer (503,
 as long as the service asks to wait (`Retry-After`, up to 60 s); each retry is
 logged. When it still fails, or for any other error (such as 400), the lookup of
 that song stops with `LookupFailed`: its cues get `lookup_error`, a warning is
-logged, and the other songs are looked up on. It doesn't fall back to the work
-by title, which would hide the failure behind a less certain match. A 404 is
-not an error: the service doesn't know the ISRC or entry.
+logged, and the other songs are looked up on. It doesn't fall back to the
+recording or work by title, which would hide the failure behind a less certain
+match. A 404 is not an error: the service doesn't know the ISRC or entry.
 
 ### Works
 
@@ -301,7 +317,8 @@ Wikidata directly.
 
 Multipart upload of the video (`file`). Stages it for `/analyze` and reads its
 MP4 tags. Returns `{staging_id, original_name, film}`, where `film` holds
-whatever the tags provided.
+whatever the tags provided, and the file's name as the `title` when they have
+none (`Sunset_Boulevard.mp4` → `Sunset Boulevard`).
 
 ### `POST /film/search`
 
@@ -330,7 +347,9 @@ song that recurs in the film is looked up once).
 ## Realistic timing
 
 Per cue without cache hits (4 sequential MB calls × 1 s rate-limit sleep, plus
-Wikidata fallback ~0.5 s) is roughly **~4.5 s/cue**.
+Wikidata fallback ~0.5 s) is roughly **~4.5 s/cue**. A song whose ISRC leads to
+no authors, or without one, takes longer: the recording search adds up to 7
+calls, and the work search up to 5, besides those for the authors.
 
 | Scenario | Approx. time |
 |---|---|

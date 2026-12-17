@@ -54,7 +54,7 @@ def test_a_batch_shows_its_films_under_it(page, runs):
     page.locator("#history-panel > summary").click()
     batch = page.locator(".history-batch")
     expect(batch).to_contain_text("Batch: a.mp4, b.mp4, c.mp4")
-    expect(batch).to_contain_text("1 of 3 films · 1 identified")
+    expect(batch).to_contain_text("1 of 3 files · 1 identified")
     films = page.locator(".history-batch-films .history-item")
     expect(films.first).to_be_hidden()
 
@@ -83,7 +83,7 @@ def test_deleting_a_films_run_keeps_its_batch_open(page, runs):
 
     expect(film).to_contain_text("Run deleted")
     assert not (batch.path / "a_2026-11-11_12-00-00").exists()
-    expect(page.locator(".history-batch")).to_contain_text("1 of 2 films")
+    expect(page.locator(".history-batch")).to_contain_text("1 of 2 files")
 
 
 def test_deleting_a_batch_asks_first(page, runs):

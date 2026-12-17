@@ -86,6 +86,20 @@ def test_a_hand_edited_composer_drops_the_life_dates_found_before(page, run):
     expect(row.locator(".rights-pill")).to_have_text("Protected")
 
 
+def test_a_hand_edited_composer_no_longer_says_how_one_was_found(page, runs):
+    """That was how the lookup found the other one."""
+    enrichment = {**COMPOSER, "composer_match": "recording"}
+    run = make_run(runs, [cue(1, "Moonlight Serenade", enrichment=enrichment)])
+    open_run(page)
+
+    edit_and_save(page, "Moonlight Serenade", "composer", "Someone Else")
+
+    composer = page.locator('#tracks-body td[data-field="composer"]')
+    expect(composer).to_have_attribute("title", "Double-click to edit")
+    expect(composer).not_to_have_class(re.compile(r"\bcomposer-uncertain\b"))
+    assert saved(run)["cues"][0]["enrichment"]["composer_match"] is None
+
+
 def test_a_date_after_the_film_marks_the_track_as_later(page, runs):
     """Whether a track postdates the film follows from its date: the server
     works it out when the edit is saved, and the page shows it."""

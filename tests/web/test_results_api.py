@@ -287,7 +287,7 @@ def test_a_chosen_song_replaces_the_match_and_composer_of_its_cue_only(
 
 
 def test_a_typed_in_song_keeps_nothing_of_the_old_match(runs_dir, monkeypatch):
-    """Without an ISRC no composer is looked up, as after an analysis."""
+    """Also not its composer, when the lookup finds none for the new song."""
     run_dir = _run_with_covers(runs_dir, monkeypatch, {"QZ1": "Looked up again"})
 
     r = client.post(

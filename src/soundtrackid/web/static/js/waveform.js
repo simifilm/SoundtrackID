@@ -76,7 +76,7 @@ function showWaveform(samples, duration) {
 // One classified window of the analysis under way.
 function addClassifiedWindow(start, end, isMusic) {
   wfChunks.push({ start, end, isMusic });
-  if (wfSamples) redrawAll();
+  redrawSoon();
 }
 
 // One window identified during the analysis; they can arrive out of order.
@@ -252,6 +252,19 @@ function redrawAll() {
   redrawWaveform(waveformCanvas);
   redrawMinimap();
   updateZoomUI();
+}
+
+// Redraw with the browser's next frame, once for all the progress until then: a
+// page that was hidden or reloaded gets all it missed at once, and drawing for
+// each event would freeze it, for about a minute per 90-minute film.
+let redrawQueued = false;
+function redrawSoon() {
+  if (redrawQueued) return;
+  redrawQueued = true;
+  requestAnimationFrame(() => {
+    redrawQueued = false;
+    redrawAll();
+  });
 }
 
 function updateZoomUI() {

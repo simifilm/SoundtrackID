@@ -40,6 +40,24 @@ function showResults(results) {
   updateAnachronismToolbar(cues);
   updateRateLimitBanner(results);
   loadHistory();   // lists a run just analyzed, and its counts after a resume
+  holdWhileBatchRuns();
+}
+
+// The run's buttons that lead to another analysis, with their titles.
+const ANALYZE_BUTTONS = [resetBtn, document.getElementById('rerun-btn')].map(btn => ({ btn, title: btn.title }));
+let batchCheck = null;   // the timer of the next check
+
+// Disable them while any batch runs, not only the shown run's: other runs open
+// meanwhile too. Checked again until it ended: a run's page doesn't follow it.
+async function holdWhileBatchRuns() {
+  const jobs = await fetch('/jobs').then(r => r.ok ? r.json() : []).catch(() => []);
+  const running = jobs.some(j => j.kind === 'batch' || j.kind === 'batch_resume');
+  for (const { btn, title } of ANALYZE_BUTTONS) {
+    btn.disabled = running;
+    btn.title = running ? 'A batch is still running' : title;
+  }
+  clearTimeout(batchCheck);
+  if (running && resultsView.style.display !== 'none') batchCheck = setTimeout(holdWhileBatchRuns, 5000);
 }
 
 // Show a resume prompt while cues are pending: a provider hit its limit,

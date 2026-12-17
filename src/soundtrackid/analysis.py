@@ -15,6 +15,7 @@ from typing import Any, Callable
 
 from soundtrackid.batches import Batch
 from soundtrackid.defaults import DEFAULT_API, MUSIC_LABELS
+from soundtrackid.hevc_tag import use_hvc1
 from soundtrackid.results import MATCH_KEYS, alternatives, match_fields
 from soundtrackid.runs import Run
 
@@ -382,6 +383,7 @@ def _keep_video(video: Path, run: Run, results: dict[str, Any]) -> None:
     the results are saved without it."""
     try:
         dest = run.keep_video(video)
+        use_hvc1(dest)
         from soundtrackid.thumbnails import extract_filmstrip, frame_rate
 
         filmstrip = extract_filmstrip(dest, run.filmstrip_path)
