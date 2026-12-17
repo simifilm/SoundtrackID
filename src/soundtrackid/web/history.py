@@ -294,7 +294,7 @@ def choose_song(video_name: str, segment_id: str, choice: dict = Body(...)) -> d
 
 
 def _look_up_composer(cue: dict) -> None:
-    """The composer of the cue's song, as after an analysis (by its ISRC).
+    """The composer of the cue's song, as after an analysis.
     Best-effort: without it, the cue has none."""
     try:
         import httpx

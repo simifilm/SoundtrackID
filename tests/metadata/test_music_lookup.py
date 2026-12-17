@@ -187,6 +187,115 @@ def test_a_failed_wikidata_query_fails_the_lookup():
         )
 
 
+def _recording(id, title, artist, releases=1):
+    """A hit of MusicBrainz's recording search, on so many releases."""
+    credit = [{"name": artist, "artist": {"id": f"id of {artist}", "name": artist}}]
+    return {
+        "id": id,
+        "title": title,
+        "artist-credit": credit,
+        "releases": [{"id": f"release{n}"} for n in range(releases)],
+    }
+
+
+def _works_of(**work_ids) -> dict:
+    """MusicBrainz: the work each recording is of; None for one without."""
+    return {
+        f"{MB}/recording/{recording}": {
+            "relations": [{"type": "performance", "work": {"id": work}}] if work else []
+        }
+        for recording, work in work_ids.items()
+    }
+
+
+def _work(title, composer) -> dict:
+    artist = {"id": composer, "name": composer}
+    return {"title": title, "relations": [{"type": "composer", "artist": artist}]}
+
+
+@pytest.mark.parametrize("isrc", [None, ISRC], ids=["no-isrc", "unknown-isrc"])
+def test_a_cover_is_found_by_its_recording(isrc):
+    """Its performer isn't an author, so the work search can't find it. Accents,
+    punctuation and version tags may differ, and only the first artist counts."""
+    hit = _recording("rec1", "It\u2019s De\u2010Lovely", "R\u00f3bbie Williams")
+    routes = {
+        f"{MB}/recording": {"recordings": [hit]},
+        **_works_of(rec1="work1"),
+        f"{MB}/work/work1": {"id": "work1", **_work("It's De-Lovely", "Cole Porter")},
+        WIKIDATA: _wikidata(),
+    }
+    client, requests = mock_client(routes)
+    info = MusicLookup(client).lookup_composer(
+        isrc=isrc,
+        title="It's De-Lovely (Album Version)",
+        artist="Robbie Williams & His Orchestra",
+    )
+
+    assert info.composer == "Cole Porter"
+    assert info.work_url == "https://musicbrainz.org/work/work1"
+    assert info.composer_match == "recording"
+    search = next(r for r in requests if r.url.path == "/ws/2/recording")
+    assert (
+        search.url.params["query"]
+        == 'recording:"It\'s De-Lovely" AND artist:"Robbie Williams"'
+    )
+    assert "/ws/2/work" not in [r.url.path for r in requests]
+
+
+def _asked_recordings(requests) -> list[str]:
+    return [r.url.path.split("/")[-1] for r in requests if "/recording/" in r.url.path]
+
+
+def test_the_work_two_recordings_agree_on_wins():
+    """One recording may be linked to a wrong work, or to none. Those on the
+    most releases are asked first, and no more once two agree."""
+    hits = [
+        _recording(f"rec{n}", "It Had to Be You", "Harry", releases=9 - n)
+        for n in (5, 4, 3, 2, 1)
+    ]
+    routes = {
+        f"{MB}/recording": {"recordings": hits},
+        **_works_of(rec1="wrong", rec2=None, rec3="right", rec4="right", rec5="right"),
+        f"{MB}/work/wrong": _work("It Had to Be You", "Harry"),
+        f"{MB}/work/right": _work("It Had to Be You", "Isham Jones"),
+        WIKIDATA: _wikidata(),
+    }
+    client, requests = mock_client(routes)
+    info = MusicLookup(client).lookup_composer(title="It Had to Be You", artist="Harry")
+
+    assert info.composer == "Isham Jones"
+    assert _asked_recordings(requests) == ["rec1", "rec2", "rec3", "rec4"]
+
+
+def test_no_more_than_five_recordings_are_asked_for_their_work():
+    hits = [_recording(f"rec{n}", "It Had to Be You", "Harry") for n in range(1, 8)]
+    routes = {f"{MB}/recording": {"recordings": hits}, WIKIDATA: _wikidata()}
+    client, requests = mock_client(routes)
+    info = MusicLookup(client).lookup_composer(title="It Had to Be You", artist="Harry")
+
+    assert info is None
+    assert len(_asked_recordings(requests)) == 5
+
+
+def test_recordings_of_another_song_or_artist_dont_count():
+    hits = [
+        _recording("rec1", "Night and Day Blues", "Frank Sinatra"),
+        _recording("rec2", "Night and Day", "Frank Zappa"),
+    ]
+    routes = {
+        f"{MB}/recording": {"recordings": hits},
+        **_works_of(rec1="work1", rec2="work1"),
+        f"{MB}/work/work1": _work("Night and Day", "Cole Porter"),
+        WIKIDATA: _wikidata(),
+    }
+    client, _ = mock_client(routes)
+    info = MusicLookup(client).lookup_composer(
+        title="Night and Day", artist="Frank Sinatra"
+    )
+
+    assert info is None
+
+
 def test_unknown_isrc_falls_back_to_the_work_by_title():
     mahler_work = {
         "id": "work0",

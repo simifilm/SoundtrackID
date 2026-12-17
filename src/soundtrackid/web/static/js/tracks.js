@@ -1,11 +1,19 @@
 // The Works, Timeline and Classes views, and editing the works.
 
+// How a composer was found when not by ISRC, by its composer_match: the tooltip
+// on its grey italics.
+const UNCERTAIN_MATCHES = {
+  recording: 'Found by title and performer, not by ISRC: medium confidence. ',
+  work: 'Found by work title, not by ISRC: medium confidence. ',
+  search: 'Found by Wikidata search, not by ISRC: low confidence. ',
+};
+
 // ── Works report (grouped): one row per work with full metadata + rights.
 function buildTrackRowHTML(group) {
   const cue = group.rep;
   const enr = group.enr;
   const cover = cue.photo_url ? `<img class="cover-thumb" src="${fmt(cue.photo_url)}" alt="">` : '';
-  const uncertain = enr.composer_match && enr.composer_match !== 'isrc';
+  const uncertain = UNCERTAIN_MATCHES[enr.composer_match] || '';
   // Without a work found, the row is the recordings that sound like one song by
   // their title and artist: told apart in grey italics.
   const titleCls = enr.work_title ? '' : ' work-unconfirmed';
@@ -34,7 +42,7 @@ function buildTrackRowHTML(group) {
     <td class="expand-cell">${expander}</td>
     <td class="editable" data-field="title" title="${titleTip}"><div class="title-cell">${cover}<span class="title-text${titleCls}">${fmt(workTitle(group))}${temporalBadge}</span>${links ? `<span class="track-links">${links}</span>` : ''}</div></td>
     ${recordingCellHTML(group, 'artist', '')}
-    <td class="${composerCls}" data-field="composer" title="Double-click to edit">${composer}</td>
+    <td class="${composerCls}" data-field="composer" title="${uncertain}Double-click to edit">${composer}</td>
     <td class="editable" data-field="date" title="Double-click to edit"${dateCls}>${fmt(dateYear)}</td>
     ${recordingCellHTML(group, 'album', ' col-album')}
     <td class="conf-cell">${confBadgeHTML(cue)}</td>

@@ -185,8 +185,9 @@ def _hand_edited_composer(enrichment: dict[str, Any]) -> None:
     that one's life dates no longer apply: the composer's author entry is
     replaced by one without dates. Co-authors found before (a lyricist, say)
     stay, as the edit says nothing about them, and the author set counts as
-    partial from now on. The rights verdict follows from the authors when the
-    results are saved (derived)."""
+    partial from now on. How the other was found (composer_match) no longer
+    applies either. The rights verdict follows from the authors when the results
+    are saved (derived)."""
     name = enrichment.get("composer") or None
     others = [
         author
@@ -201,6 +202,7 @@ def _hand_edited_composer(enrichment: dict[str, Any]) -> None:
         "wikidata_url": None,
     }
     enrichment["composer"] = name
+    enrichment["composer_match"] = None
     enrichment["authors"] = ([composer] if name else []) + others
     enrichment["composer_birth_year"] = None
     enrichment["composer_death_year"] = None

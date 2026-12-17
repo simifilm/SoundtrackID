@@ -114,8 +114,8 @@ def _song_links(cue: dict[str, Any]) -> list[str]:
 
 def _song_key(cue: dict[str, Any]) -> str:
     # Punctuation is gone from both, so the separator can't appear in them.
-    title = _base_title(cue.get("title") or "")
-    return f"{_normalize(title)}|{_normalize(cue.get('artist'))}"
+    title = base_title(cue.get("title") or "")
+    return f"{normalize(title)}|{normalize(cue.get('artist'))}"
 
 
 # What the providers add to a song's title to tell a recording of it: "(Album
@@ -131,7 +131,7 @@ _VERSION_TAG = re.compile(
 )
 
 
-def _base_title(title: str) -> str:
+def base_title(title: str) -> str:
     """`title` without the version tags at its end."""
     while True:
         bracketed = re.search(r"\s*(?:\(([^()]*)\)|\[([^\[\]]*)\])\s*$", title)
@@ -147,7 +147,8 @@ def _base_title(title: str) -> str:
         title = rest
 
 
-def _normalize(text: str | None) -> str:
+def normalize(text: str | None) -> str:
+    """`text` to compare: without case and punctuation."""
     return re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", (text or "").lower())).strip()
 
 

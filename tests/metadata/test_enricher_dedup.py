@@ -53,7 +53,7 @@ def test_the_wikidata_pages_of_a_songs_isrcs_come_with_its_lookup(monkeypatch):
 
 def test_a_song_is_looked_up_once_for_all_its_cues(monkeypatch):
     """Its versions, and its cues without an ISRC, take the result of the one
-    with it; a song without any ISRC isn't looked up."""
+    with it; a song without any ISRC is looked up by its title and artist."""
     counter = _CountingLookup()
     monkeypatch.setattr(enricher, "MusicLookup", lambda *_a, **_k: counter)
     results = {
@@ -71,13 +71,13 @@ def test_a_song_is_looked_up_once_for_all_its_cues(monkeypatch):
 
     enricher.enrich(results=results, http_client=None)
 
-    assert counter.calls == [("Night and Day (Album Version)", "K")]
-    first, second, unlooked = results["cues"]
+    assert counter.calls == [("Night and Day (Album Version)", "K"), ("Sally", "R")]
+    first, second, sally = results["cues"]
     assert first["enrichment"] == second["enrichment"]
     assert (
         first["enrichment"]["composer"] == "composer-of-Night and Day (Album Version)"
     )
-    assert "enrichment" not in unlooked
+    assert sally["enrichment"]["composer"] == "composer-of-Sally"
 
 
 def test_a_failed_lookup_says_why_and_the_others_go_on(monkeypatch):
