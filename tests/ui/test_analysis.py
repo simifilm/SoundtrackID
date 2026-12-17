@@ -437,6 +437,49 @@ def test_a_reloaded_page_shows_the_analysis_under_way(page, fakes, video, runs):
     expect(page.locator("#results-view")).to_be_visible(timeout=20_000)
 
 
+def test_a_long_films_missed_progress_shows_at_once(page, fakes):
+    """A page that was reloaded or hidden gets all the progress it missed at
+    once: for a film of 90 minutes it must not stay blank for a minute, and the
+    waveform shows the windows classified."""
+    minutes = 90
+    events = [
+        {
+            "step": "waveform",
+            "samples": [1.0] * (minutes * 60 * 5),
+            "duration": minutes * 60,
+        }
+    ]
+    for start in range(0, minutes * 60, 5):  # music in the first half
+        window = {"start": start, "end": start + 10, "is_music": start < minutes * 30}
+        events.append({"step": "classifying", "detail": "", **window})
+    events.append({"step": "error", "detail": "Stopped"})
+    page.route(
+        "**/jobs",
+        lambda route: route.fulfill(json=[{"id": "1", "kind": "analysis"}]),
+    )
+    page.route(
+        "**/jobs/1/events",
+        lambda route: route.fulfill(
+            content_type="text/event-stream",
+            body="".join(f"data: {json.dumps(event)}\n\n" for event in events),
+        ),
+    )
+
+    page.goto("/")
+
+    expect(page.locator("#error-area")).to_have_text("ERROR: Stopped", timeout=10_000)
+    # The colors of music and of none, about: the bars overlap, which rounds them.
+    page.wait_for_function(
+        """() => {
+          const canvas = document.getElementById('waveform-canvas');
+          const shows = (x, color) => canvas.getContext('2d')
+            .getImageData(canvas.width * x, canvas.height / 2, 1, 1)
+            .data.slice(0, 3).every((c, i) => Math.abs(c - color[i]) < 8);
+          return shows(0.25, [124, 58, 237]) && shows(0.75, [221, 214, 254]);
+        }"""
+    )
+
+
 def test_an_analysis_can_be_cancelled_after_a_reload(page, fakes, video, runs):
     fakes.classifying.clear()  # the analysis waits after its first window
     page.goto("/")
