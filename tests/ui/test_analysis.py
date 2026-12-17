@@ -520,7 +520,7 @@ def test_several_files_are_confirmed_in_one_table(page, fakes, tagged_video, vid
         "No year found in the file tags. Please add it or look it up online."
     )
     expect(page.locator(".fc-film").nth(1)).to_have_class(re.compile("no-year"))
-    expect(page.locator("#fc-start")).to_have_text("Start batch (2 films)")
+    expect(page.locator("#fc-start")).to_have_text("Start batch (2 files)")
     page.locator(".fc-film").nth(1).locator(".fc-remove").click()
     expect(page.locator(".fc-film")).to_have_count(1)
     expect(page.locator("#fc-start")).to_have_text("Start analysis")
@@ -540,7 +540,7 @@ def test_files_that_are_no_films_are_left_out(page, fakes, video, tmp_path):
 
 
 def add_films(page, *files):
-    """Pick more files with the confirmation's "Add films"."""
+    """Pick more files with the confirmation's "Add files"."""
     with page.expect_file_chooser() as chooser:
         page.locator("#fc-add").click()
     chooser.value.set_files(list(files))
@@ -565,11 +565,11 @@ def test_more_films_are_added_to_the_batch(
     expect(page.locator("#fc-status")).to_have_text(
         "Not video or audio, left out: notes.txt"
     )
-    expect(page.locator("#fc-start")).to_have_text("Start batch (2 films)")
+    expect(page.locator("#fc-start")).to_have_text("Start batch (2 files)")
     field(page, "year", 1).fill("1960")
     page.locator("#fc-start").click()
     expect(page.locator("#batch-heading")).to_have_text(
-        "Batch: 2 of 2 films analyzed", timeout=20_000
+        "Batch: 2 of 2 files analyzed", timeout=20_000
     )
     [batch] = runs.iterdir()
     record = json.loads((batch / "batch.json").read_text())
@@ -624,7 +624,7 @@ def test_a_batch_analyzes_the_films_one_after_another(
     expect(page.locator("#cancel-btn")).to_have_text("Cancel batch")
     fakes.classifying.set()
     expect(page.locator("#batch-heading")).to_have_text(
-        "Batch: 2 of 2 films analyzed", timeout=20_000
+        "Batch: 2 of 2 files analyzed", timeout=20_000
     )
     expect(films).to_have_text([re.compile("1 of 1 cues identified.*Open")] * 2)
     expect(page.locator("#steps-list")).to_be_hidden()
@@ -655,7 +655,7 @@ def test_a_batch_can_be_cancelled(page, fakes, tagged_video, video, runs):
     expect(page.locator(".batch-film")).to_have_text(
         [re.compile(r"sunset\.mp4.*Cancelled"), re.compile(r"film\.mp4.*Not analyzed")]
     )
-    expect(page.locator("#batch-continue")).to_have_text("Continue the batch (2 films)")
+    expect(page.locator("#batch-continue")).to_have_text("Continue the batch (2 files)")
     page.locator("#progress-back").click()
     expect(page.locator("#drop-zone")).to_be_visible()
     page.locator("#history-panel > summary").click()
@@ -683,5 +683,5 @@ def test_a_reloaded_page_shows_the_batch_under_way(
     expect(page.locator("#cancel-btn")).to_have_text("Cancel batch")
     fakes.classifying.set()
     expect(page.locator("#batch-heading")).to_have_text(
-        "Batch: 2 of 2 films analyzed", timeout=20_000
+        "Batch: 2 of 2 files analyzed", timeout=20_000
     )

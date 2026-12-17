@@ -27,7 +27,7 @@ function buildTrackRowHTML(group) {
     ? `<span class="lookup-failed" title="${fmt(enr.lookup_error)}">Lookup failed</span>`
     : `${fmt(enr.composer)}${authorsInlineHTML(enr)}`;
   const temporalBadge = cue.temporal_pick
-    ? '<span class="temporal-badge" title="Re-ranked to a period-plausible match: the top result postdated the film, so an earlier candidate was chosen.">↻</span>'
+    ? '<span class="temporal-badge" title="Re-ranked to a period-plausible match: the top result was later than the file\'s release year, so an earlier candidate was chosen.">↻</span>'
     : '';
   const links = platformLinkIcons(cue);
   return `
@@ -201,7 +201,7 @@ function renderTracks(groups, videoName) {
 // Timeline (chronological): the raw detection sequence, minimal, for oversight.
 function buildTimelineRowHTML(cue, videoName) {
   const anaBadge = cue.anachronistic
-    ? '<span class="anachronism-badge" title="Later than the film; likely a later work, not the original score.">⚠</span>'
+    ? '<span class="anachronism-badge" title="Later than the file\'s release year; likely a later work, not the original score.">⚠</span>'
     : '';
   const links = platformLinkIcons(cue);
   const choose = cue.title
@@ -269,7 +269,7 @@ function songChoiceHTML(cue, song, index) {
     song.windows > 1 && `in ${song.windows} windows`,
   ].filter(Boolean).map(fmt).join(' · ');
   const later = song.anachronistic
-    ? '<span class="anachronism-badge" title="Released well after the film: likely a later recording.">⚠ later</span>'
+    ? '<span class="anachronism-badge" title="Released well after the file\'s release year: likely a later recording.">⚠ later</span>'
     : '';
   const action = current
     ? '<span class="sc-current">Current</span>'
@@ -284,7 +284,7 @@ function songChoiceHTML(cue, song, index) {
 function renderSongChoices(cue) {
   const songs = (cue.alternatives || []).map((song, index) => ({ song, index }));
   if (!songs.length) {
-    scSongs.innerHTML = '<p class="sc-none">This run kept no answers of the providers for this segment. Analyze the film again to list them.</p>';
+    scSongs.innerHTML = '<p class="sc-none">This run kept no answers of the providers for this segment. Analyze the file again to list them.</p>';
     return;
   }
   const providers = [...new Set(songs.map(s => s.song.provider))];

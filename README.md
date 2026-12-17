@@ -120,7 +120,7 @@ take on disk, their videos above all.
 
 ### Metadata enrichment
 
-Before the analysis starts, a **Confirm the films or series** table shows, for each film, the
+Before the analysis starts, a **Confirm the file details** table shows, for each film, the
 details read from its file's own tags. Correct or complete them, or click a film's **Look up
 online** (or press Enter in one of its fields) and choose the film or series from the ones
 found, which then replaces its details. The

@@ -68,7 +68,7 @@ def test_a_film_done_opens_while_the_batch_runs_on(page, runs):
         expect(page.locator("#cancel-btn")).to_be_visible()
 
     # Once it ended: what it offers.
-    expect(page.locator("#batch-heading")).to_have_text("Batch: 1 of 2 films analyzed")
+    expect(page.locator("#batch-heading")).to_have_text("Batch: 1 of 2 files analyzed")
     expect(page.locator("#batch-download")).to_be_visible()
     expect(page.locator("#progress-back")).to_have_text("Analyze other files")
 
@@ -114,7 +114,7 @@ def test_a_batch_is_continued_from_its_page(page, fakes, runs):
     page.locator("#batch-continue").click()
 
     expect(page.locator("#batch-heading")).to_have_text(
-        "Batch: 3 of 3 films analyzed", timeout=20_000
+        "Batch: 3 of 3 files analyzed", timeout=20_000
     )
     expect(page.locator(".batch-film")).to_have_text([re.compile("Open")] * 3)
     expect(page.locator("#batch-continue")).to_be_hidden()

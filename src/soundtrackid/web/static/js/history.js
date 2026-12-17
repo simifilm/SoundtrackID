@@ -112,7 +112,7 @@ async function deleteRun(videoName) {
 function batchRows(batch) {
   const runs = batch.films.filter(f => f.run).map(f => f.run);
   const identified = runs.reduce((n, run) => n + run.identified, 0);
-  const meta = `${historyTime(batch.timestamp)} · ${runs.length} of ${batch.films.length} films` +
+  const meta = `${historyTime(batch.timestamp)} · ${runs.length} of ${batch.films.length} files` +
     (identified > 0 ? ` · ${identified} identified` : '');
   const name = 'Batch: ' + batch.films.map(f => f.source).join(', ');
   const row = historyRow(name, meta, 'Delete batch', () => deleteBatch(batch.name, runs));
