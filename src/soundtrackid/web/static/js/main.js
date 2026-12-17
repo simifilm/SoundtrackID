@@ -1,10 +1,19 @@
 // Starts the page, once every other script has run. Loaded last.
 
 // No browser menu on right-click (Save as, Save video as, …), except in text
-// fields, where it holds Copy and Paste.
+// fields, where it holds Copy and Paste, and on selected text, for Copy.
 document.addEventListener('contextmenu', e => {
-  if (!e.target.closest('input[type="text"], input[type="password"]')) e.preventDefault();
+  if (!e.target.closest('input[type="text"], input[type="password"]') && !onSelectedText(e)) e.preventDefault();
 });
+
+// By where the click is, as its element may reach beyond the selection. The
+// player and pictures can be in one too, e.g. after Select All.
+function onSelectedText(e) {
+  const selection = getSelection();
+  if (selection.isCollapsed || e.target.closest('video, canvas, img')) return false;
+  return [...selection.getRangeAt(0).getClientRects()].some(r =>
+    e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom);
+}
 
 // Back on the page while the server analyzes a film or resumes a run, or
 // either for a batch (e.g. the page reloaded): show it again, where it is.

@@ -38,6 +38,23 @@ def test_right_clicking_a_text_field_keeps_its_menu(page, fakes):
     assert menu_opens(page, page.locator('input[data-key="audd_api_token"]'))
 
 
+def test_right_clicking_selected_text_keeps_its_menu(page, fakes):
+    """For copying it; the rest of the page still opens none."""
+    page.goto("/")
+    page.locator("h1").select_text()
+
+    assert menu_opens(page, page.locator("h1"))
+    assert not menu_opens(page, page.locator("#drop-zone"))
+
+
+def test_right_clicking_a_selected_picture_opens_no_menu(page, fakes):
+    """As after Select All: its menu would offer Save image as."""
+    page.goto("/")
+    page.locator("body").select_text()
+
+    assert not menu_opens(page, page.locator('img[alt="TMDB"]'))
+
+
 RELEASE_PAGE = "https://github.com/simifilm/SoundtrackID/releases/tag/v0.10.0"
 
 
