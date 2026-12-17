@@ -930,6 +930,7 @@ button.reset-btn {
   color: #6b7280;
 }
 button.reset-btn:hover { background: #f0ebff; color: #7c3aed; }
+button.reset-btn:disabled { background: #ffffff; color: #6b7280; opacity: 0.6; cursor: default; }
 
 button.download-btn {
   background: #ffffff;
