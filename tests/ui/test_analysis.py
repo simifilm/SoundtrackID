@@ -516,6 +516,7 @@ def test_several_files_are_confirmed_in_one_table(page, fakes, tagged_video, vid
 
     expect(page.locator(".fc-file")).to_have_text(["sunset.mp4", "film.mp4"])
     expect(field(page, "title", 0)).to_have_value("Sunset Boulevard")
+    expect(field(page, "title", 1)).to_have_value("film")  # untagged: its name
     expect(row_status(page, 1)).to_have_text(
         "No year found in the file tags. Please add it or look it up online."
     )
@@ -575,7 +576,7 @@ def test_more_films_are_added_to_the_batch(
     record = json.loads((batch / "batch.json").read_text())
     assert [f["film"] for f in record["films"]] == [
         {"title": "Sunset Boulevard", "year": 1950},
-        {"year": 1960},
+        {"title": "film", "year": 1960},
     ]
 
 
@@ -632,7 +633,7 @@ def test_a_batch_analyzes_the_films_one_after_another(
     record = json.loads((batch / "batch.json").read_text())
     assert [f["film"] for f in record["films"]] == [
         {"title": "Sunset Boulevard", "year": 1950},
-        {"year": 1960},
+        {"title": "film", "year": 1960},
     ]
     films.filter(has_text="film.mp4").get_by_role("button", name="Open").click()
     expect(page.locator("#tracks-body tr:not(.cue-detail)")).to_have_text(

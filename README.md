@@ -126,9 +126,10 @@ take on disk, their videos above all.
 ### Metadata enrichment
 
 Before the analysis starts, a **Confirm the file details** table shows, for each film, the
-details read from its file's own tags. Correct or complete them, or click a film's **Look up
-online** (or press Enter in one of its fields) and choose the film or series from the ones
-found, which then replaces its details. The
+details read from its file's own tags; without a title there, the file's name is taken,
+less its extension and with spaces for underscores. Correct or complete them, or click a
+film's **Look up online** (or press Enter in one of its fields) and choose the film or
+series from the ones found, which then replaces its details. The
 year matters: it is used to flag music that was released after the film.
 The composers are then looked up automatically during the analysis:
 

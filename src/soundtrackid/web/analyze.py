@@ -111,8 +111,8 @@ def classifier_labels() -> dict:
 async def identify(file: UploadFile) -> dict:
     """Stage an uploaded video and return prefilled film metadata for confirmation.
 
-    Reads MP4 container tags; /film/search and /film/lookup find the film online
-    on request. The
+    Reads MP4 container tags, and takes the title from the file's name when they
+    have none; /film/search and /film/lookup find the film online on request. The
     returned `staging_id` is passed to /analyze so the file is not re-uploaded.
     """
     _prune_staging()
@@ -137,8 +137,16 @@ async def identify(file: UploadFile) -> dict:
     except Exception:
         log.warning("Could not read the tags of %s", original_name, exc_info=True)
         film = {}
+    film = {"title": _title_from_name(original_name), **film}
 
     return {"staging_id": staging_id, "original_name": original_name, "film": film}
+
+
+def _title_from_name(file_name: str) -> str:
+    """The title a file's name suggests: without its extension, each "_" a
+    space, and no spaces doubled or around it. The rest stays as it is, as it
+    can belong to the title: "Dr. Strangelove", "Blade Runner 2049"."""
+    return " ".join(Path(file_name).stem.replace("_", " ").split())
 
 
 def _film_hint(hint: dict) -> dict:

@@ -9,10 +9,11 @@ It runs in two places:
 
 - **Film** — before the analysis starts, in the **Confirm the films or series**
   table, a row per film. The fields are pre-filled from the video file's MP4
-  tags; **Look up online** lists the films and series they may mean, and the
-  one the user chooses replaces the row's fields. The confirmed film is passed
-  to `/analyze` (each film of a batch to `/batches`), so the film year is known
-  while matches are ranked.
+  tags, the title from the file's name where they have none (without its
+  extension, each `_` a space); **Look up online** lists the films and series
+  they may mean, and the one the user chooses replaces the row's fields. The
+  confirmed film is passed to `/analyze` (each film of a batch to `/batches`),
+  so the film year is known while matches are ranked.
 - **Composer** — automatically at the end of `/analyze` (and of `/resume`), once
   for every identified song one of whose cues carries an ISRC.
 
@@ -138,10 +139,11 @@ with an ISRC.
                    │    • ©nam → title    ©day → year                      │
                    │    • iTunMOVI plist → director                        │
                    │    • ----:com.apple.iTunes: → IMDb/TMDb IDs           │
+                   │  No title in them → from the file's name              │
                    └───────────────────────────┬───────────────────────────┘
                                                ▼
                    ┌───────────────────────────────────────────────────────┐
-   Confirm film    │  Row pre-filled from the tags; the user edits it      │
+   Confirm film    │  Row pre-filled with these; the user edits it         │
                    │  "Look up online" → POST /film/search → the user      │
                    │    chooses a film or series → POST /film/lookup by    │
                    │    its TMDb ID and media type (TMDb → Wikidata),      │
@@ -301,7 +303,8 @@ Wikidata directly.
 
 Multipart upload of the video (`file`). Stages it for `/analyze` and reads its
 MP4 tags. Returns `{staging_id, original_name, film}`, where `film` holds
-whatever the tags provided.
+whatever the tags provided, and the file's name as the `title` when they have
+none (`Sunset_Boulevard.mp4` → `Sunset Boulevard`).
 
 ### `POST /film/search`
 

@@ -177,6 +177,39 @@ def test_identify_leaves_the_film_an_analysis_took(data_dir, monkeypatch):
     assert (taken / "film.mp4").exists()
 
 
+@pytest.mark.parametrize(
+    ("file_name", "title"),
+    [
+        ("Sunset_Boulevard.mp4", "Sunset Boulevard"),
+        ("_Sunset__Boulevard_ (1950).mkv", "Sunset Boulevard (1950)"),
+        ("Dr. Strangelove.mp4", "Dr. Strangelove"),  # only the extension goes
+        ("Spider-Man.MP4", "Spider-Man"),
+        ("___.mp4", ""),
+    ],
+)
+def test_identify_takes_a_missing_title_from_the_files_name(
+    data_dir, monkeypatch, file_name, title
+):
+    monkeypatch.setattr(analyze, "_staging", {})
+
+    r = client.post("/identify", files={"file": (file_name, b"video")})
+
+    assert r.json()["film"] == {"title": title}
+    assert r.json()["original_name"] == file_name
+
+
+def test_identify_prefers_the_tags_title_to_the_files_name(data_dir, monkeypatch):
+    monkeypatch.setattr(analyze, "_staging", {})
+    monkeypatch.setattr(
+        "soundtrackid.metadata.mp4_tags.read_mp4_tags",
+        lambda path: {"title": "Sunset Boulevard", "year": 1950},
+    )
+
+    r = client.post("/identify", files={"file": ("sb_final.mp4", b"video")})
+
+    assert r.json()["film"] == {"title": "Sunset Boulevard", "year": 1950}
+
+
 def test_the_server_starts_with_no_staged_uploads(data_dir, monkeypatch):
     """Nor films of analyses it left: the app closed during them."""
     staging = data_dir / "staging"
