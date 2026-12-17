@@ -17,6 +17,7 @@ from fastapi.responses import FileResponse, Response
 
 from soundtrackid.batches import Batch
 from soundtrackid.exports import build_mediapkg, build_vian_project, results_to_csv
+from soundtrackid.hevc_tag import use_hvc1
 from soundtrackid.results import SONG_KEYS, apply_edits, chosen_song, take_song
 from soundtrackid.runs import Run
 from soundtrackid.thumbnails import video_info
@@ -312,6 +313,7 @@ async def serve_video(video_name: str) -> FileResponse:
     video_path = data.find_run(video_name).video
     if video_path is None:
         raise HTTPException(status_code=404, detail="Video not found")
+    use_hvc1(video_path)  # for runs stored before their analysis did this
     media_type = mimetypes.guess_type(str(video_path))[0] or "video/mp4"
     return FileResponse(video_path, media_type=media_type)
 
