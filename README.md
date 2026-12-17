@@ -57,6 +57,11 @@ Download the latest release, then follow the installer.
 1. Download `SoundtrackID_<version>_aarch64.dmg` from the latest release.
 2. Open it and drag **SoundtrackID** into your `Applications` folder.
 
+#### Updates
+
+When the app starts, it checks GitHub for a newer release and offers to open its
+download page. Install it the same way, over the old version.
+
 
 ## Usage
 
@@ -376,7 +381,8 @@ git push origin v0.3.0
 
 The workflow builds the signed macOS DMG and the Windows installer and attaches them to
 a draft release `v0.3.0`; it stops if that release already exists. Review the draft on
-the [releases page](https://github.com/simifilm/SoundtrackID/releases) and publish it.
+the [releases page](https://github.com/simifilm/SoundtrackID/releases), untick **Set as a
+pre-release** (the app doesn't tell its users about pre-releases) and publish it.
 
 > **Note:** the rest of this chapter describes what needs to be done to build a release
 > manually.

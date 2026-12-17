@@ -347,13 +347,13 @@ footer a { color: inherit; }
 
 /* Choosing among the films found online. margin: auto centres the dialog,
    which the reset at the top of this file would otherwise pin to the corner. */
-#film-choose, #song-choose, #music-classes {
+#film-choose, #song-choose, #music-classes, #update-available {
   margin: auto; width: min(560px, calc(100vw - 2rem)); max-height: calc(100vh - 4rem); overflow: auto;
   background: #ffffff; color: #1e1b4b; border: 1px solid #ddd6fe; border-radius: 12px; padding: 1.25rem 1.5rem;
   box-shadow: 0 8px 32px rgba(76,29,149,0.18);
 }
-#film-choose::backdrop, #song-choose::backdrop, #music-classes::backdrop { background: rgba(30,27,75,0.35); }
-#film-choose h3, #song-choose h3, #music-classes h3 { margin: 0 0 0.75rem; color: #4c1d95; font-size: 1.05rem; }
+#film-choose::backdrop, #song-choose::backdrop, #music-classes::backdrop, #update-available::backdrop { background: rgba(30,27,75,0.35); }
+#film-choose h3, #song-choose h3, #music-classes h3, #update-available h3 { margin: 0 0 0.75rem; color: #4c1d95; font-size: 1.05rem; }
 #fc-candidates { list-style: none; display: flex; flex-direction: column; gap: 0.5rem; }
 .fc-candidate {
   display: flex; gap: 0.75rem; width: 100%; padding: 0.6rem; text-align: left; font: inherit; color: inherit;
