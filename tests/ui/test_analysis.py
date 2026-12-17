@@ -327,7 +327,7 @@ def test_the_analysis_uses_the_chosen_settings(page, fakes, video, runs):
     expect(page.locator("#mc-list li:visible")).to_have_text(["Piano"])
     page.locator("#mc-list").get_by_label("Piano").check()
     page.locator("#mc-close").click()
-    expect(page.locator("#opt-music-classes")).to_have_text("Music classes (2)")
+    expect(page.locator("#opt-music-classes")).to_have_text("Sound Classes (2)")
     upload(page, video)
 
     page.locator("#fc-start").click()
