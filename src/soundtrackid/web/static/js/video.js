@@ -16,6 +16,7 @@ videoToggle.addEventListener('click', () => setVideoCollapsed(!videoWrap.classLi
 // ── Video preview (shared player synced to the timeline) ──────────────────────
 function setupVideo(results, videoName) {
   const v = results && results.video;
+  videoNotice.hidden = true;
   if (v && videoName) {
     hasVideo = true;
     videoFps = v.fps || 25;   // runs analysed before the rate was stored
@@ -47,6 +48,14 @@ function setupVideo(results, videoName) {
   }
   updatePlayhead();   // the time readout follows this run's video (or its absence)
 }
+
+// Say so when the player can't play the file, or plays only its sound: that is
+// no error to it, the picture just stays black. A file without a picture has no
+// filmstrip either.
+videoEl.addEventListener('error', () => { videoNotice.hidden = false; });
+videoEl.addEventListener('loadedmetadata', () => {
+  if (filmstripMeta && videoEl.videoWidth === 0) videoNotice.hidden = false;
+});
 
 function seekVideo(t, play = true) {
   if (!hasVideo || !isFinite(t)) return;

@@ -145,6 +145,34 @@ def test_a_works_one_recording_is_listed_for_its_isrc(page, runs):
     expect(line.locator("a")).to_have_attribute("href", recording_page)
 
 
+@pytest.mark.parametrize(
+    "match, how",
+    [
+        ("isrc", ""),
+        (
+            "recording",
+            "Found by title and performer, not by ISRC: medium confidence. ",
+        ),
+        ("work", "Found by work title, not by ISRC: medium confidence. "),
+        ("search", "Found by Wikidata search, not by ISRC: low confidence. "),
+    ],
+)
+def test_a_composer_not_found_by_isrc_says_how(page, runs, match, how):
+    """In grey italics, which the tooltip explains."""
+    enrichment = {"composer": "Cole Porter", "composer_match": match}
+    make_run(runs, [cue(1, "Night and Day", enrichment=enrichment)])
+
+    open_run(page)
+
+    composer = page.locator('#tracks-body td[data-field="composer"]')
+    expect(composer).to_have_attribute("title", f"{how}Double-click to edit")
+    uncertain = re.compile(r"\bcomposer-uncertain\b")
+    if how:
+        expect(composer).to_have_class(uncertain)
+    else:
+        expect(composer).not_to_have_class(uncertain)
+
+
 def test_a_failed_composer_lookup_says_why(page, runs):
     """Told from finding nothing: MusicBrainz was busy, say."""
     why = "MusicBrainz is busy (HTTP 503), also after 3 retries"

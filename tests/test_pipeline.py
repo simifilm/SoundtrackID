@@ -42,6 +42,7 @@ from tests.fakes import (
     fake_components,
 )
 from tests.jobs import job_events
+from tests.media import FPS, write_video
 
 
 class TitleByStartClient:
@@ -508,6 +509,20 @@ def test_results_are_saved_in_full_when_the_video_cannot_be_stored(
     assert saved["settings"]["hop"] == 5.0
     assert saved["providers"] == [DEFAULT_API]
     assert "video" not in saved
+
+
+def test_h265_video_is_stored_with_apples_tag(tmp_path, monkeypatch):
+    """Not hev1, FFmpeg's, which the app's player on a Mac shows black."""
+    film = write_video(tmp_path / "film.mp4", seconds=1, codec="libx265")
+    uploaded = film.read_bytes()
+
+    events = _analyze(tmp_path, monkeypatch, video=uploaded)
+
+    results = events[-1]["results"]
+    stored = tmp_path / "cache" / results["video_name"] / "source.mp4"
+    assert b"hev1" in uploaded
+    assert b"hvc1" in stored.read_bytes() and b"hev1" not in stored.read_bytes()
+    assert results["video"]["filmstrip"] and results["video"]["fps"] == FPS
 
 
 def test_each_analysis_gets_its_own_run(tmp_path, monkeypatch):

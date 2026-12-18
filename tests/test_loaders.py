@@ -1,5 +1,8 @@
 """Tests for video/audio loaders."""
 
+import wave
+
+import av
 import numpy as np
 import pytest
 
@@ -63,3 +66,39 @@ def test_loader_keeps_pitch(test_video_path):
     spectrum = np.abs(np.fft.rfft(audio))
     peak_hz = np.argmax(spectrum) * sr / len(audio)
     assert peak_hz == pytest.approx(TONE_HZ, abs=1)
+
+
+def test_loader_says_a_film_has_no_audio_track(tmp_path):
+    """A film with only a picture fails with a reason the user understands."""
+    path = tmp_path / "silent.mp4"
+    with av.open(str(path), "w") as container:
+        video = container.add_stream("mpeg4", rate=10)
+        video.width, video.height, video.pix_fmt = 64, 48, "yuv420p"
+        pixels = np.zeros((48, 64, 3), np.uint8)
+        container.mux(video.encode(av.VideoFrame.from_ndarray(pixels, format="rgb24")))
+        container.mux(video.encode())
+
+    with pytest.raises(ValueError, match="has no audio track"):
+        VideoLoader().load(path)
+    path.unlink()  # closed again: Windows removes no file held open
+
+
+def test_loader_says_an_audio_track_is_empty(tmp_path):
+    """An audio track without any sound in it fails with that reason."""
+    path = tmp_path / "empty.wav"
+    with wave.open(str(path), "wb") as f:
+        f.setnchannels(1)
+        f.setsampwidth(2)
+        f.setframerate(16000)
+
+    with pytest.raises(ValueError, match="audio track is empty"):
+        VideoLoader().load(path)
+
+
+def test_loader_says_a_file_cannot_be_read(tmp_path):
+    """A file that is no video or audio fails without FFmpeg's error code."""
+    path = tmp_path / "text.mp4"
+    path.write_text("not a video" * 100)
+
+    with pytest.raises(ValueError, match="This file can't be read"):
+        VideoLoader().load(path)

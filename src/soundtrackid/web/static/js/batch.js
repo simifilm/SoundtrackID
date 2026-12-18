@@ -137,7 +137,7 @@ async function loadBatch(ended) {
   batchResume.textContent = `Resume pending cues (${pending})`;
   batchResume.hidden = !pending || batch.under_way;
   const n = batch.to_continue;
-  batchContinue.textContent = `Continue the batch (${n} film${n === 1 ? '' : 's'})`;
+  batchContinue.textContent = `Continue the batch (${n} file${n === 1 ? '' : 's'})`;
   batchContinue.hidden = !n;
   batchDownload.hidden = !films.some(f => f.run);
   showRunEnd();
@@ -147,7 +147,7 @@ async function loadBatch(ended) {
 // /history has a run's), or null when to read}.
 function renderBatch(films) {
   const done = films.filter(f => f.status === 'done').length;
-  batchHeading.textContent = `Batch: ${done} of ${films.length} films analyzed`;
+  batchHeading.textContent = `Batch: ${done} of ${films.length} files analyzed`;
   batchFilms.replaceChildren(...films.map(batchFilm));
 }
 

@@ -18,7 +18,7 @@ Handover companion to `detection-providers.md` and `metadata-enrichment.md`.
 | Service | Purpose | Required access | Env vars | Notes / exclusion reason |
 |---------|---------|-----------------|----------|--------------------------|
 | TMDb | Film metadata (title, year, director) and IMDb id bridge. | TMDb API v4 bearer token (preferred) or v3 key | `FIWI_TMDB_API_TOKEN`, `FIWI_TMDB_KEY` | Primary film source; Wikidata is the fallback. |
-| MusicBrainz | Composer / lyricist / writer and work metadata via the ISRC chain from identified cues, plus work-title lookup. | None (public API, User-Agent only) | - | No key. Public rate limits apply; client uses timeouts and retries. |
+| MusicBrainz | Composer / lyricist / writer and work metadata via the ISRC chain from identified cues, plus lookups of the recording by title and performer and of the work by title. | None (public API, User-Agent only) | - | No key. Public rate limits apply; client uses timeouts and retries. |
 | Wikidata | Fallback for film and composer metadata, original release year, composer death year (public-domain check). | None (public SPARQL/API) | - | Fallback only. |
 
 ## Build / distribution

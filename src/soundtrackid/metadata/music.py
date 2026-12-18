@@ -1,4 +1,5 @@
-"""Composer lookup: MusicBrainz (primary, ISRC chain) → Wikidata fallback."""
+"""Composer lookup: MusicBrainz (by ISRC, else by recording, else by work) →
+Wikidata fallback."""
 
 from __future__ import annotations
 
@@ -6,11 +7,13 @@ import logging
 import re
 import time
 import unicodedata
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, Callable, Literal
 
 import httpx
 
+from soundtrackid.derived import base_title, normalize
 from soundtrackid.metadata import USER_AGENT, escape_sparql_string, sparql_labels
 from soundtrackid.metadata.rights import current_year, verdict
 from soundtrackid.models import parse_year
@@ -52,7 +55,7 @@ class ComposerInfo:
     original_year: int | None = (
         None  # first publication/composition year of the work (Wikidata)
     )
-    composer_match: Literal["isrc", "work", "search"] | None = None
+    composer_match: Literal["isrc", "recording", "work", "search"] | None = None
     # All copyright-relevant authors of the work (Composer/Lyricist/Writer) with
     # their death years — the basis for public-domain assessment. Performers are
     # deliberately excluded (their 50-year related right is shorter than the
@@ -111,7 +114,12 @@ class MusicLookup:
             if candidate and candidate.composer:
                 info = candidate
 
-        # ISRC missed (common for reissues absent from MusicBrainz, e.g. Sunset
+        # No ISRC, or one that leads to no authors: find the recording by its
+        # title and performer instead.
+        if info is None and title and artist:
+            info = self._lookup_via_recording_search(title, artist)
+
+        # Recording missed (common for reissues absent from MusicBrainz, e.g. Sunset
         # Boulevard). Fall back to finding the *work* by title and matching its
         # authors against the identified artist — this reaches the original piece.
         if info is None and title:
@@ -157,6 +165,38 @@ class MusicLookup:
         if not authors:
             return None
         return self._build_from_authors(work, authors, used_wikidata, match="isrc")
+
+    def _lookup_via_recording_search(
+        self, title: str, artist: str
+    ) -> ComposerInfo | None:
+        """Find the recordings with this title by this performer in MusicBrainz,
+        and take the work most of them are of: a single one may be linked to a
+        wrong work, and many are linked to none. Those on the most releases come
+        first, as they are the best kept. Unlike the work search, this finds
+        covers, whose performer isn't an author."""
+        title, performer = base_title(title), _lead_artist(artist)
+        recordings = [
+            r
+            for r in self._mb_recording_search(title, performer)
+            if _is_recording_of(r, title, performer)
+        ]
+        recordings.sort(key=lambda r: len(r.get("releases") or []), reverse=True)
+        votes: Counter[str] = Counter()
+        for recording in recordings[:5]:  # bound the per-song MB calls
+            work = self._mb_performed_work(recording["id"])
+            if work:
+                votes[work["id"]] += 1
+                if votes[work["id"]] == 2:  # two agree: spare the other requests
+                    break
+        if not votes:
+            return None
+        work = self._mb_work(votes.most_common(1)[0][0])
+        if not work:
+            return None
+        authors, used_wikidata = self._authors_from_work(work)
+        if not authors:
+            return None
+        return self._build_from_authors(work, authors, used_wikidata, match="recording")
 
     def _lookup_via_work_title(
         self, title: str, artist: str | None
@@ -253,6 +293,14 @@ class MusicLookup:
             sources=sources,
         )
 
+    def _mb_recording_search(self, title: str, performer: str) -> list[dict]:
+        query = 'recording:"%s" AND artist:"%s"' % (
+            title.replace('"', ""),
+            performer.replace('"', ""),
+        )
+        data = self._mb_get("/recording", params={"query": query, "limit": 100})
+        return (data or {}).get("recordings") or []
+
     def _mb_work_search(self, title: str) -> list[dict]:
         query = 'work:"%s"' % title.replace('"', "")
         data = self._mb_get("/work", params={"query": query, "limit": 8})
@@ -281,6 +329,12 @@ class MusicLookup:
         return first or None
 
     def _mb_work_for_recording(self, recording_id: str | None) -> dict | None:
+        work = self._mb_performed_work(recording_id)
+        return (self._mb_work(work["id"]) or work) if work else None
+
+    def _mb_performed_work(self, recording_id: str | None) -> dict | None:
+        """The work a recording is of, as the recording names it: its ID and
+        title, without its authors."""
         if not recording_id:
             return None
         cached = self._cache_work.get(recording_id)
@@ -296,13 +350,8 @@ class MusicLookup:
             ),
             None,
         )
-        if not work:
-            self._cache_work[recording_id] = {}
-            return None
-        full_work = self._mb_get(f"/work/{work['id']}", params={"inc": "artist-rels"})
-        result = full_work or work
-        self._cache_work[recording_id] = result
-        return result
+        self._cache_work[recording_id] = work or {}
+        return work
 
     def _mb_artist(self, artist_id: str) -> dict | None:
         cached = self._cache_artist.get(artist_id)
@@ -473,6 +522,35 @@ def _normalize_name(s: str | None) -> str:
         return ""
     s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode()
     return re.sub(r"[^a-z0-9 ]", " ", s.lower()).strip()
+
+
+_ARTIST_SEPARATOR = re.compile(r",|\s(?:&|and|feat\.?|ft\.?)\s", re.IGNORECASE)
+
+
+def _lead_artist(artist: str) -> str:
+    """The first of the artists a provider credits: MusicBrainz may credit the
+    others differently, or not at all."""
+    return _ARTIST_SEPARATOR.split(artist)[0].strip()
+
+
+def _words(text: str | None) -> str:
+    """`text` to compare across sources: without case, accents and punctuation.
+    Keeps other alphabets, unlike _normalize_name."""
+    decomposed = unicodedata.normalize("NFKD", text or "")
+    return normalize("".join(c for c in decomposed if not unicodedata.combining(c)))
+
+
+def _is_recording_of(recording: dict, title: str, performer: str) -> bool:
+    """Whether a hit of the recording search has this title, whatever version of
+    it, and credits this performer, by the name on the release or their own."""
+    if _words(base_title(recording.get("title") or "")) != _words(title):
+        return False
+    credited = " ".join(
+        f"{credit.get('name')} {(credit.get('artist') or {}).get('name')}"
+        for credit in recording.get("artist-credit") or []
+    )
+    names = set(_words(performer).split())
+    return bool(names) and names <= set(_words(credited).split())
 
 
 def _score_work_authors(authors: list[dict[str, Any]], artist_str: str | None) -> int:

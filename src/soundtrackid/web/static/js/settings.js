@@ -43,7 +43,7 @@ function filterMusicClasses() {
 }
 
 function updateMusicClassesBtn() {
-  musicClassesBtn.textContent = `Music classes (${musicLabels.length})`;
+  musicClassesBtn.textContent = `Sound Classes (${musicLabels.length})`;
 }
 
 musicClassesBtn.addEventListener('click', async () => {

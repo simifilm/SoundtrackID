@@ -327,7 +327,7 @@ def test_the_analysis_uses_the_chosen_settings(page, fakes, video, runs):
     expect(page.locator("#mc-list li:visible")).to_have_text(["Piano"])
     page.locator("#mc-list").get_by_label("Piano").check()
     page.locator("#mc-close").click()
-    expect(page.locator("#opt-music-classes")).to_have_text("Music classes (2)")
+    expect(page.locator("#opt-music-classes")).to_have_text("Sound Classes (2)")
     upload(page, video)
 
     page.locator("#fc-start").click()
@@ -437,6 +437,49 @@ def test_a_reloaded_page_shows_the_analysis_under_way(page, fakes, video, runs):
     expect(page.locator("#results-view")).to_be_visible(timeout=20_000)
 
 
+def test_a_long_films_missed_progress_shows_at_once(page, fakes):
+    """A page that was reloaded or hidden gets all the progress it missed at
+    once: for a film of 90 minutes it must not stay blank for a minute, and the
+    waveform shows the windows classified."""
+    minutes = 90
+    events = [
+        {
+            "step": "waveform",
+            "samples": [1.0] * (minutes * 60 * 5),
+            "duration": minutes * 60,
+        }
+    ]
+    for start in range(0, minutes * 60, 5):  # music in the first half
+        window = {"start": start, "end": start + 10, "is_music": start < minutes * 30}
+        events.append({"step": "classifying", "detail": "", **window})
+    events.append({"step": "error", "detail": "Stopped"})
+    page.route(
+        "**/jobs",
+        lambda route: route.fulfill(json=[{"id": "1", "kind": "analysis"}]),
+    )
+    page.route(
+        "**/jobs/1/events",
+        lambda route: route.fulfill(
+            content_type="text/event-stream",
+            body="".join(f"data: {json.dumps(event)}\n\n" for event in events),
+        ),
+    )
+
+    page.goto("/")
+
+    expect(page.locator("#error-area")).to_have_text("ERROR: Stopped", timeout=10_000)
+    # The colors of music and of none, about: the bars overlap, which rounds them.
+    page.wait_for_function(
+        """() => {
+          const canvas = document.getElementById('waveform-canvas');
+          const shows = (x, color) => canvas.getContext('2d')
+            .getImageData(canvas.width * x, canvas.height / 2, 1, 1)
+            .data.slice(0, 3).every((c, i) => Math.abs(c - color[i]) < 8);
+          return shows(0.25, [124, 58, 237]) && shows(0.75, [221, 214, 254]);
+        }"""
+    )
+
+
 def test_an_analysis_can_be_cancelled_after_a_reload(page, fakes, video, runs):
     fakes.classifying.clear()  # the analysis waits after its first window
     page.goto("/")
@@ -516,11 +559,12 @@ def test_several_files_are_confirmed_in_one_table(page, fakes, tagged_video, vid
 
     expect(page.locator(".fc-file")).to_have_text(["sunset.mp4", "film.mp4"])
     expect(field(page, "title", 0)).to_have_value("Sunset Boulevard")
+    expect(field(page, "title", 1)).to_have_value("film")  # untagged: its name
     expect(row_status(page, 1)).to_have_text(
         "No year found in the file tags. Please add it or look it up online."
     )
     expect(page.locator(".fc-film").nth(1)).to_have_class(re.compile("no-year"))
-    expect(page.locator("#fc-start")).to_have_text("Start batch (2 films)")
+    expect(page.locator("#fc-start")).to_have_text("Start batch (2 files)")
     page.locator(".fc-film").nth(1).locator(".fc-remove").click()
     expect(page.locator(".fc-film")).to_have_count(1)
     expect(page.locator("#fc-start")).to_have_text("Start analysis")
@@ -540,7 +584,7 @@ def test_files_that_are_no_films_are_left_out(page, fakes, video, tmp_path):
 
 
 def add_films(page, *files):
-    """Pick more files with the confirmation's "Add films"."""
+    """Pick more files with the confirmation's "Add files"."""
     with page.expect_file_chooser() as chooser:
         page.locator("#fc-add").click()
     chooser.value.set_files(list(files))
@@ -565,17 +609,17 @@ def test_more_films_are_added_to_the_batch(
     expect(page.locator("#fc-status")).to_have_text(
         "Not video or audio, left out: notes.txt"
     )
-    expect(page.locator("#fc-start")).to_have_text("Start batch (2 films)")
+    expect(page.locator("#fc-start")).to_have_text("Start batch (2 files)")
     field(page, "year", 1).fill("1960")
     page.locator("#fc-start").click()
     expect(page.locator("#batch-heading")).to_have_text(
-        "Batch: 2 of 2 films analyzed", timeout=20_000
+        "Batch: 2 of 2 files analyzed", timeout=20_000
     )
     [batch] = runs.iterdir()
     record = json.loads((batch / "batch.json").read_text())
     assert [f["film"] for f in record["films"]] == [
         {"title": "Sunset Boulevard", "year": 1950},
-        {"year": 1960},
+        {"title": "film", "year": 1960},
     ]
 
 
@@ -624,7 +668,7 @@ def test_a_batch_analyzes_the_films_one_after_another(
     expect(page.locator("#cancel-btn")).to_have_text("Cancel batch")
     fakes.classifying.set()
     expect(page.locator("#batch-heading")).to_have_text(
-        "Batch: 2 of 2 films analyzed", timeout=20_000
+        "Batch: 2 of 2 files analyzed", timeout=20_000
     )
     expect(films).to_have_text([re.compile("1 of 1 cues identified.*Open")] * 2)
     expect(page.locator("#steps-list")).to_be_hidden()
@@ -632,7 +676,7 @@ def test_a_batch_analyzes_the_films_one_after_another(
     record = json.loads((batch / "batch.json").read_text())
     assert [f["film"] for f in record["films"]] == [
         {"title": "Sunset Boulevard", "year": 1950},
-        {"year": 1960},
+        {"title": "film", "year": 1960},
     ]
     films.filter(has_text="film.mp4").get_by_role("button", name="Open").click()
     expect(page.locator("#tracks-body tr:not(.cue-detail)")).to_have_text(
@@ -655,7 +699,7 @@ def test_a_batch_can_be_cancelled(page, fakes, tagged_video, video, runs):
     expect(page.locator(".batch-film")).to_have_text(
         [re.compile(r"sunset\.mp4.*Cancelled"), re.compile(r"film\.mp4.*Not analyzed")]
     )
-    expect(page.locator("#batch-continue")).to_have_text("Continue the batch (2 films)")
+    expect(page.locator("#batch-continue")).to_have_text("Continue the batch (2 files)")
     page.locator("#progress-back").click()
     expect(page.locator("#drop-zone")).to_be_visible()
     page.locator("#history-panel > summary").click()
@@ -683,5 +727,5 @@ def test_a_reloaded_page_shows_the_batch_under_way(
     expect(page.locator("#cancel-btn")).to_have_text("Cancel batch")
     fakes.classifying.set()
     expect(page.locator("#batch-heading")).to_have_text(
-        "Batch: 2 of 2 films analyzed", timeout=20_000
+        "Batch: 2 of 2 files analyzed", timeout=20_000
     )

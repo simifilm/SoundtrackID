@@ -3,9 +3,12 @@
 import json
 import shutil
 
+import numpy as np
 import pytest
 from playwright.sync_api import expect
+from scipy.io import wavfile
 
+from soundtrackid.thumbnails import extract_filmstrip
 from tests.media import write_video
 from tests.ui.helpers import TIMELINE, cue, make_run, open_run
 
@@ -157,3 +160,69 @@ def test_a_run_without_video_shows_only_the_length(page, runs, video):
     page.locator(".history-item", has_text=without.name).click()
 
     expect(page.locator("#wf-time")).to_have_text("1:06:40")
+
+
+def _run_with_filmstrip(runs, media, **kwargs):
+    """A run with its file and, if that has a picture, its filmstrip, as an
+    analysis stores them."""
+    run = make_run(runs, [cue(1, "Song")], **kwargs)
+    stored = run / f"source{media.suffix}"
+    shutil.copy(media, stored)
+    results = json.loads((run / "results.json").read_text())
+    filmstrip = extract_filmstrip(stored, run / "filmstrip.jpg")
+    results["video"] = {"file": stored.name, "filmstrip": filmstrip, "fps": 10}
+    (run / "results.json").write_text(json.dumps(results))
+    return run
+
+
+def _play(page):
+    """Play until the player has surely said what it can show."""
+    page.keyboard.press("Space")
+    page.wait_for_function(f"{CURRENT_TIME} > 0.2")
+
+
+def test_a_video_whose_picture_stays_black_gets_a_notice(page, runs, video):
+    """Chromium plays only the sound of this codec, without an error."""
+    _run_with_filmstrip(runs, video)
+    open_run(page)
+
+    expect(page.locator("#video-notice")).to_be_visible()
+    page.locator("#video-toggle").click()
+    expect(page.locator("#video-notice")).to_be_hidden()  # collapsed with it
+
+
+def test_a_file_the_player_cannot_open_gets_a_notice(page, runs, tmp_path):
+    broken = tmp_path / "film.mp4"
+    broken.write_bytes(b"not a video")
+    _run_with_filmstrip(runs, broken)
+    open_run(page)
+
+    expect(page.locator("#video-notice")).to_be_visible()
+
+
+def test_a_video_that_plays_gets_no_notice(page, runs, video, tmp_path):
+    """Also after one that got it."""
+    _run_with_filmstrip(runs, video)
+    plays = write_video(tmp_path / "plays.mp4", seconds=2, codec="libvpx-vp9")
+    other = _run_with_filmstrip(runs, plays, name="other_2026-11-11_11-00-00")
+    open_run(page)
+    expect(page.locator("#video-notice")).to_be_visible()
+
+    page.locator("#history-panel > summary").click()
+    page.locator(".history-item", has_text=other.name).click()
+
+    page.wait_for_function("document.querySelector('#video-preview').videoWidth > 0")
+    _play(page)
+    expect(page.locator("#video-notice")).to_be_hidden()
+
+
+def test_an_audio_file_gets_no_notice(page, runs, tmp_path):
+    """It has no picture to miss."""
+    audio = tmp_path / "sound.wav"
+    wavfile.write(audio, 8000, np.zeros(16000, np.int16))
+    _run_with_filmstrip(runs, audio)
+    open_run(page)
+
+    _play(page)
+    expect(page.locator("#video-preview")).to_be_visible()
+    expect(page.locator("#video-notice")).to_be_hidden()

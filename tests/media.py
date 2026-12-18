@@ -10,13 +10,16 @@ FPS = 10
 WIDTH, HEIGHT = 64, 48
 
 
-def write_video(path: Path, seconds: int, tone_hz: int = 440) -> Path:
+def write_video(
+    path: Path, seconds: int, tone_hz: int = 440, codec: str = "mpeg4"
+) -> Path:
     """Write an MP4: frames brightening from black to white at 10 fps, plus a
-    stereo tone at 48 kHz."""
+    stereo tone at 48 kHz. `codec` encodes the frames; H.265 ("libx265") gets
+    the tag hev1, FFmpeg's default."""
     sr = 48000
     n_frames = seconds * FPS
     with av.open(str(path), "w") as container:
-        video = container.add_stream("mpeg4", rate=FPS)
+        video = container.add_stream(codec, rate=FPS)
         video.width, video.height, video.pix_fmt = WIDTH, HEIGHT, "yuv420p"
         audio = container.add_stream("aac", rate=sr)
         audio.layout = "stereo"

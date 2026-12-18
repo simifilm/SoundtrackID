@@ -22,10 +22,10 @@ def enrich(
 ) -> dict[str, Any]:
     """Enrich a results.json dict in place and return it.
 
-    Looks up the composer of every song one of whose cues carries an ISRC
-    (MusicBrainz → Wikidata), once per song (derived.songs: the cues of one
-    recording, or of its versions by the same artist), and gives the result to
-    each of its cues, also those without an ISRC. With it, as "isrc_wikidata",
+    Looks up the composer of every identified song (MusicBrainz → Wikidata),
+    once per song (derived.songs: the cues of one recording, or of its versions
+    by the same artist), by the ISRC of one of its cues when one has it, and
+    gives the result to each of its cues. With it, as "isrc_wikidata",
     the Wikidata page of each of the song's ISRCs that Wikidata has. A lookup
     that fails, as when MusicBrainz is busy, gives them {"lookup_error": why}
     instead, so that it is told from finding nothing (None).
@@ -35,15 +35,13 @@ def enrich(
     """
     cb = progress_cb or (lambda *_a, **_k: None)
 
-    looked_up = [
-        song for song in songs(results.get("cues") or []) if any(map(_has_isrc, song))
-    ]
+    looked_up = songs(results.get("cues") or [])
     total = len(looked_up)
     cb("music_start", total=total)
 
     music_lookup = MusicLookup(http_client)
     for index, song in enumerate(looked_up, start=1):
-        cue = next(c for c in song if _has_isrc(c))
+        cue = next((c for c in song if _has_isrc(c)), song[0])
         try:
             enrichment = _enrich_cue(cue, music_lookup)
             enrichment_dict = enrichment.to_dict() if enrichment else None

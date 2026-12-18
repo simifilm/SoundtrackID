@@ -13,6 +13,7 @@ const waveformScroll  = document.getElementById('waveform-scroll');
 const minimapCanvas   = document.getElementById('minimap-canvas');
 const videoWrap       = document.getElementById('video-preview-wrap');
 const videoEl         = document.getElementById('video-preview');
+const videoNotice     = document.getElementById('video-notice');
 const overviewWrap    = document.getElementById('overview-wrap');
 const filmstripWrap   = document.getElementById('filmstrip-wrap');
 const filmstripCanvas = document.getElementById('filmstrip-canvas');

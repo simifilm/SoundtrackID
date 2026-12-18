@@ -14,7 +14,7 @@ from playwright.sync_api import expect
 
 from soundtrackid.locks import FolderLock
 from soundtrackid.web import jobs
-from tests.ui.helpers import cue, make_batch
+from tests.ui.helpers import cue, make_batch, make_run
 
 pytestmark = pytest.mark.browser
 
@@ -68,9 +68,41 @@ def test_a_film_done_opens_while_the_batch_runs_on(page, runs):
         expect(page.locator("#cancel-btn")).to_be_visible()
 
     # Once it ended: what it offers.
-    expect(page.locator("#batch-heading")).to_have_text("Batch: 1 of 2 films analyzed")
+    expect(page.locator("#batch-heading")).to_have_text("Batch: 1 of 2 files analyzed")
     expect(page.locator("#batch-download")).to_be_visible()
     expect(page.locator("#progress-back")).to_have_text("Analyze other files")
+
+
+def test_nothing_else_is_analyzed_from_a_run_while_a_batch_runs(page, runs):
+    """Neither from a run of the batch nor from another, opened meanwhile."""
+    batch = make_batch(
+        runs, [("a.mp4", "done", [cue(1, "Song")]), ("b.mp4", "analyzing", None)]
+    )
+    video = {"file": "source.mp4", "filmstrip": None}
+    make_run(runs, [cue(1, "Other")], video=video)
+    another = page.locator("#reset-btn")
+    rerun = page.locator("#rerun-btn")
+    with batch_under_way(batch):
+        page.goto("/")  # follows the job under way
+        page.locator(".batch-film").first.get_by_role("button", name="Open").click()
+        expect(page.locator("#tracks-body")).to_contain_text("Song")
+        expect(another).to_be_disabled()
+        expect(page.locator("#batch-back")).to_be_enabled()
+
+        page.locator("#history-panel > summary").click()
+        page.locator(".history-item", has_text="film_2026-11-11_10-00-00").click()
+        expect(page.locator("#tracks-body")).to_contain_text("Other")
+        expect(rerun).to_be_visible()
+        expect(rerun).to_be_disabled()
+        expect(another).to_be_disabled()
+        expect(another).to_have_attribute("title", "A batch is still running")
+
+    # Once it ended, without opening the run again.
+    expect(another).to_be_enabled(timeout=10_000)
+    expect(rerun).to_be_enabled()
+    expect(rerun).to_have_attribute("title", re.compile("without uploading it again"))
+    another.click()
+    expect(page.locator("#drop-zone")).to_be_visible()
 
 
 def test_a_run_of_a_batch_opened_from_recent_runs_goes_back_to_it(page, runs):
@@ -114,7 +146,7 @@ def test_a_batch_is_continued_from_its_page(page, fakes, runs):
     page.locator("#batch-continue").click()
 
     expect(page.locator("#batch-heading")).to_have_text(
-        "Batch: 3 of 3 films analyzed", timeout=20_000
+        "Batch: 3 of 3 files analyzed", timeout=20_000
     )
     expect(page.locator(".batch-film")).to_have_text([re.compile("Open")] * 3)
     expect(page.locator("#batch-continue")).to_be_hidden()

@@ -66,7 +66,7 @@
           <input type="range" id="opt-threshold" min="0" max="100" value="20">
           <span id="opt-threshold-val">20%</span>
         </div>
-        <button type="button" id="opt-music-classes" class="sc-button" title="The classes whose probabilities, added up, make a window's music score">Music classes (1)</button>
+        <button type="button" id="opt-music-classes" class="sc-button" title="The classes whose probabilities, added up, make a window's music score">Sound Classes (1)</button>
       </div>
 
       <div class="setting-group">
@@ -114,7 +114,7 @@
   <!-- Film confirmation (shown after the files are picked, before analysis) -->
   <div id="film-confirm" style="display:none">
     <div class="fc-card">
-      <h3>Confirm the films or series</h3>
+      <h3>Confirm the file details</h3>
       <p class="fc-hint">Before analysis: review or complete the details. The <strong>release year</strong>
         is used to flag temporally implausible music matches (e.g. later songs that sample it).</p>
       <div class="fc-table-wrap">
@@ -127,7 +127,7 @@
       </div>
       <small id="fc-status"></small>
       <div class="fc-actions">
-        <button type="button" id="fc-add" class="reset-btn" title="Add video or audio files: several are analyzed one after another as a batch">+ Add films</button>
+        <button type="button" id="fc-add" class="reset-btn" title="Add video or audio files: several are analyzed one after another as a batch">+ Add files</button>
         <input type="file" id="fc-add-input" accept="video/*,audio/*" multiple hidden>
         <button type="button" id="fc-cancel" class="reset-btn">Cancel</button>
         <button type="button" id="fc-start" class="download-btn">Start analysis</button>
@@ -147,7 +147,7 @@
         <td><span class="fc-id"><input type="text" data-field="tmdb_id" placeholder="Number" aria-label="TMDb ID"><a class="fc-id-link" data-link="tmdb_id" target="_blank" rel="noopener noreferrer" title="Open on TMDb" aria-label="Open on TMDb">↗</a></span></td>
         <td class="fc-row-actions">
           <button type="button" class="enrich-btn fc-lookup">Look up online</button>
-          <button type="button" class="fc-remove" title="Remove this film" aria-label="Remove this film">×</button>
+          <button type="button" class="fc-remove" title="Remove this file" aria-label="Remove this file">×</button>
         </td>
       </tr>
       <tr class="fc-status-row"><td colspan="7"><small class="fc-row-status"></small></td></tr>
@@ -156,7 +156,7 @@
 
   <!-- Choosing the classes that make a window's music score (Settings) -->
   <dialog id="music-classes" aria-labelledby="mc-heading">
-    <h3 id="mc-heading">Music classes</h3>
+    <h3 id="mc-heading">Sound classes counted as music</h3>
     <p class="mc-hint">A window is music when the probabilities of the ticked classes add up to more
       than the Music Threshold. Not saved: a reload or a restart of the app ticks only Music again.</p>
     <input type="search" id="mc-filter" placeholder="Filter the classes" aria-label="Filter the classes">
@@ -170,7 +170,7 @@
 
   <!-- Choosing among the films "Look up online" found -->
   <dialog id="film-choose" aria-labelledby="fc-choose-title">
-    <h3 id="fc-choose-title">Choose the film or series</h3>
+    <h3 id="fc-choose-title">Choose the match</h3>
     <ul id="fc-candidates"></ul>
     <div class="fc-actions">
       <button type="button" id="fc-choose-cancel" class="reset-btn">Cancel</button>
@@ -211,7 +211,7 @@
     <div class="fc-actions" id="progress-end" hidden>
       <button type="button" id="reconnect-btn" class="reset-btn" hidden>Reconnect</button>
       <button type="button" id="batch-resume" class="reset-btn" hidden title="Identify the cues a provider left pending in each of the batch's runs">Resume pending cues</button>
-      <button type="button" id="batch-continue" class="reset-btn" hidden title="Analyze the films the batch didn't get to, and those that failed">Continue the batch</button>
+      <button type="button" id="batch-continue" class="reset-btn" hidden title="Analyze the files the batch didn't get to, and those that failed">Continue the batch</button>
       <div class="download-menu" id="batch-download" hidden>
         <button type="button" class="download-btn" id="batch-download-btn" aria-haspopup="menu" aria-expanded="false">Download all results ▾</button>
         <div class="download-options" id="batch-download-options" role="menu" hidden>
@@ -232,6 +232,7 @@
     </button>
     <video id="video-preview" controls controlsList="nodownload noplaybackrate noremoteplayback"
            preload="metadata"></video>
+    <div id="video-notice" hidden>The player can't play this file, or can't show its picture. The results and the timeline aren't affected.</div>
   </div>
 
   <!-- Waveform (shown during analysis and when viewing results/history) -->
@@ -336,7 +337,7 @@
     <div class="results-actions">
       <button class="reset-btn" id="batch-back" hidden>Back to the batch</button>
       <button class="reset-btn" id="reset-btn">Analyze another file</button>
-      <button class="reset-btn" id="rerun-btn" title="Analyze this video again with the current settings, without uploading it again">Re-run with current settings</button>
+      <button class="reset-btn" id="rerun-btn" title="Analyze this file again with the current settings, without uploading it again">Re-run with current settings</button>
       <div class="download-menu">
         <button class="download-btn" id="download-btn" aria-haspopup="menu" aria-expanded="false">Download results ▾</button>
         <div class="download-options" id="download-options" role="menu" hidden>
@@ -380,6 +381,15 @@
     </div>
   </details>
 
+  <!-- A newer release on GitHub, told when the desktop app starts -->
+  <dialog id="update-available" aria-labelledby="ua-heading">
+    <h3 id="ua-heading">Update available</h3>
+    <p id="ua-text"></p>
+    <div class="fc-actions">
+      <button type="button" id="ua-later" class="reset-btn">Later</button>
+      <button type="button" id="ua-open" class="download-btn">Open download page</button>
+    </div>
+  </dialog>
 
 </div>
 

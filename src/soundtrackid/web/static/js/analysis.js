@@ -288,7 +288,7 @@ function handleEvent(ev) {
       detStep.classList.add('active');
       updateStepDetail('detecting', `${wfIdentified.length} identified…`);
     }
-    if (wfSamples) redrawAll();
+    redrawSoon();
     return;
   }
 
