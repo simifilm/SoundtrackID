@@ -125,6 +125,9 @@ fn main() {
         c
     };
 
+    // The server stops itself once the app has ended: a crash or Force Quit
+    // leaves the app no chance to stop it (server.py).
+    cmd.args(["--parent-pid", &std::process::id().to_string()]);
     cmd.stdout(Stdio::inherit()).stderr(Stdio::inherit());
 
     // The release app has no console (see windows_subsystem above), so Windows
@@ -191,13 +194,15 @@ fn main() {
             .build()?;
             Ok(())
         })
-        .on_window_event(move |_window, event| {
-            if let tauri::WindowEvent::Destroyed = event {
+        .build(tauri::generate_context!())
+        .expect("error building tauri application")
+        // Every way of quitting ends here: Cmd+Q on macOS too, which closes no
+        // window first, so a window's end would leave the server running.
+        .run(move |_app, event| {
+            if let tauri::RunEvent::Exit = event {
                 if let Some(mut proc) = child_for_event.lock().unwrap().take() {
                     let _ = proc.kill();
                 }
             }
-        })
-        .run(tauri::generate_context!())
-        .expect("error running tauri application");
+        });
 }
