@@ -30,7 +30,8 @@ class _CountingLookup:
 
 
 def test_the_wikidata_pages_of_a_songs_isrcs_come_with_its_lookup(monkeypatch):
-    """Also when nothing else is found."""
+    """Also when nothing else is found, which is told from a cue never looked
+    up (None)."""
     monkeypatch.setattr(enricher, "MusicLookup", _CountingLookup)
     results = {
         "cues": [
@@ -47,8 +48,8 @@ def test_the_wikidata_pages_of_a_songs_isrcs_come_with_its_lookup(monkeypatch):
     assert song is song_again
     assert song["composer"] == "composer-of-Song"
     assert song["isrc_wikidata"] == {"W1": WIKIDATA_PAGES["W1"]}
-    assert found == {"isrc_wikidata": {"W2": WIKIDATA_PAGES["W2"]}}
-    assert nothing is None
+    assert found == {"not_found": True, "isrc_wikidata": {"W2": WIKIDATA_PAGES["W2"]}}
+    assert nothing == {"not_found": True}
 
 
 def test_a_song_is_looked_up_once_for_all_its_cues(monkeypatch):
@@ -93,7 +94,10 @@ def test_a_failed_lookup_says_why_and_the_others_go_on(monkeypatch):
 
     enricher.enrich(results=results, http_client=None)
 
-    failed = {"lookup_error": "MusicBrainz is busy (HTTP 503), also after 3 retries"}
+    failed = {
+        "lookup_error": "MusicBrainz is busy (HTTP 503), also after 3 retries",
+        "retry": True,
+    }
     busy, busy_again, diane = results["cues"]
     assert busy["enrichment"] == busy_again["enrichment"] == failed
     assert diane["enrichment"]["composer"] == "composer-of-Diane"

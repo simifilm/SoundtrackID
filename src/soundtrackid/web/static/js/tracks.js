@@ -31,9 +31,11 @@ function buildTrackRowHTML(group) {
     ? '<button type="button" class="vote-toggle" title="Show details">▸</button>'
     : '';
   const composerCls = 'editable' + (uncertain ? ' composer-uncertain' : '');
-  const composer = enr.lookup_error && !enr.composer
-    ? `<span class="lookup-failed" title="${fmt(enr.lookup_error)}">Lookup failed</span>`
-    : `${fmt(enr.composer)}${authorsInlineHTML(enr)}`;
+  let composer = `${fmt(enr.composer)}${authorsInlineHTML(enr)}`;
+  if (enr.lookup_error && !enr.composer)
+    composer = `<span class="lookup-failed" title="${fmt(enr.lookup_error)}">Lookup failed</span>`;
+  else if (enr.not_found && !enr.composer)
+    composer = '<span class="lookup-none" title="MusicBrainz and Wikidata know no composer of this song. Double-click to enter one.">Not found</span>';
   const temporalBadge = cue.temporal_pick
     ? '<span class="temporal-badge" title="Re-ranked to a period-plausible match: the top result was later than the file\'s release year, so an earlier candidate was chosen.">↻</span>'
     : '';
@@ -48,6 +50,60 @@ function buildTrackRowHTML(group) {
     <td class="conf-cell">${confBadgeHTML(cue)}</td>
     <td class="rights-cell">${rightsPillHTML(enr)}</td>
     <td class="row-actions"><button type="button" class="track-remove" title="Remove work">×</button></td>`;
+}
+
+// The Retry in the work's details, where looking up again its composer, whose
+// lookup failed, can help: not after MusicBrainz or Wikidata refused the
+// request. A run from before the lookup said which doesn't say: it gets one,
+// as a try costs only a while.
+function lookUpAgainHTML(group) {
+  if (group.enr.retry === false) return '';
+  const busy = group.cues.some(c => lookingUp.has(lookupKey(currentVideoName, c)));
+  return `<button type="button" class="lookup-again" title="Look up this work's composer again. While MusicBrainz is busy, this can take a few minutes."${busy ? ' disabled' : ''}>${busy ? LOOKING_UP : 'Retry'}</button>`;
+}
+
+// The cues whose composer is being looked up again, by lookupKey: their work's
+// Retry stays disabled when the table is drawn again meanwhile.
+const lookingUp = new Set();
+const lookupKey = (video, cue) => `${video}/${cue.segment_id}`;
+const LOOKING_UP = 'Looking up…';
+
+// Look up again the composer of `group`'s work, whose lookup failed, from the
+// Retry `btn` in its details. Its other cues and the other works keep theirs.
+async function lookUpAgain(group, btn) {
+  const video = currentVideoName;
+  const ids = group.cues.map(c => c.segment_id);
+  const keys = group.cues.map(c => lookupKey(video, c));
+  keys.forEach(k => lookingUp.add(k));
+  btn.disabled = true;  // not drawn again: that would close the details
+  btn.textContent = LOOKING_UP;
+  try {
+    const r = await fetch(`/results/${encodeURIComponent(video)}/lookups`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ segment_ids: ids }),
+    });
+    if (!r.ok) throw new Error('server returned ' + r.status);
+    const { results } = await r.json();
+    if (video !== currentVideoName) return;  // another run is shown now
+    // The work's cues as saved, as saveCues takes them.
+    const saved = new Map(results.cues.map(c => [c.segment_id, c]));
+    (currentResults.cues || []).forEach(c => { if (ids.includes(c.segment_id)) Object.assign(c, saved.get(c.segment_id)); });
+  } catch (err) {
+    if (video !== currentVideoName) return;
+    errorArea.textContent = `Could not look up the composer again (${err.message}).`;
+    errorArea.style.display = 'block';
+  } finally {
+    keys.forEach(k => lookingUp.delete(k));
+    // Re-rendered once no cell is being edited, with the work's details still
+    // open if they are.
+    if (video === currentVideoName && !document.querySelector('input.cell-edit')) {
+      const row = () => document.querySelector(`#tracks-body tr[data-segments~="${CSS.escape(ids[0])}"]`);
+      const open = row()?.classList.contains('detail-open');
+      rerenderResults();
+      if (open) row()?.querySelector('.vote-toggle')?.click();
+    }
+  }
 }
 
 // A recording's field (artist, album): edited for all of them while they agree
@@ -193,6 +249,7 @@ function renderTracks(groups, videoName) {
     const tr = document.createElement('tr');
     tr.style.cursor = 'pointer';
     tr.innerHTML = buildTrackRowHTML(group);
+    tr.dataset.segments = group.cues.map(c => c.segment_id).join(' ');
     tr.classList.toggle('anachronistic', group.anachronistic);
     attachTrackRow(tr, group);
     body.appendChild(tr);
@@ -201,6 +258,8 @@ function renderTracks(groups, videoName) {
       det.className = 'cue-detail';
       det.hidden = true;
       det.innerHTML = detailPanelHTML(group);
+      const again = det.querySelector('.lookup-again');
+      if (again) again.addEventListener('click', () => lookUpAgain(group, again));
       body.appendChild(det);
     }
   });
