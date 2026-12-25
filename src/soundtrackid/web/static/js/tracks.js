@@ -31,9 +31,11 @@ function buildTrackRowHTML(group) {
     ? '<button type="button" class="vote-toggle" title="Show details">▸</button>'
     : '';
   const composerCls = 'editable' + (uncertain ? ' composer-uncertain' : '');
-  const composer = enr.lookup_error && !enr.composer
-    ? `<span class="lookup-failed" title="${fmt(enr.lookup_error)}">Lookup failed</span>`
-    : `${fmt(enr.composer)}${authorsInlineHTML(enr)}`;
+  let composer = `${fmt(enr.composer)}${authorsInlineHTML(enr)}`;
+  if (enr.lookup_error && !enr.composer)
+    composer = `<span class="lookup-failed" title="${fmt(enr.lookup_error)}">Lookup failed</span>`;
+  else if (enr.not_found && !enr.composer)
+    composer = '<span class="lookup-none" title="MusicBrainz and Wikidata know no composer of this song. Double-click to enter one.">Not found</span>';
   const temporalBadge = cue.temporal_pick
     ? '<span class="temporal-badge" title="Re-ranked to a period-plausible match: the top result was later than the file\'s release year, so an earlier candidate was chosen.">↻</span>'
     : '';
@@ -154,6 +156,7 @@ function rerenderResults() {
   renderTimeline(cues, currentVideoName);
   switchResultsView(currentResultsView);
   updateAnachronismToolbar(cues);
+  updateLookupBanner(cues);
 }
 
 let saveSeq = 0;  // the latest save: only its answer is shown

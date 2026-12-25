@@ -174,17 +174,47 @@ def test_a_composer_not_found_by_isrc_says_how(page, runs, match, how):
 
 
 def test_a_failed_composer_lookup_says_why(page, runs):
-    """Told from finding nothing: MusicBrainz was busy, say."""
-    why = "MusicBrainz is busy (HTTP 503), also after 3 retries"
+    """Told from finding nothing: MusicBrainz was busy, say, and looking it up
+    again may find it."""
+    why = (
+        "MusicBrainz is busy (HTTP 503), also after 3 retries: look it up again "
+        "later. This doesn't mean MusicBrainz lacks the song."
+    )
     make_run(runs, [cue(1, "Song", isrc="X1", enrichment={"lookup_error": why})])
     open_run(page)
     composer = page.locator('#tracks-body td[data-field="composer"]')
     expect(composer).to_have_text("Lookup failed")
     expect(composer.locator(".lookup-failed")).to_have_attribute("title", why)
+    expect(page.locator("#lookup-banner")).to_contain_text(
+        "The composer lookup failed for 1 work (its details say why). "
+        "Looking it up again may find it."
+    )
 
     page.locator("#tracks-body .vote-toggle").click()
 
     expect(page.locator("#tracks-body tr.cue-detail")).to_contain_text(f"Failed: {why}")
+
+
+def test_a_composer_not_found_is_told_from_one_never_looked_up(page, runs):
+    """Never looked up: in a run from before the lookup, say."""
+    make_run(
+        runs,
+        [cue(1, "Unknown", enrichment={"not_found": True}), cue(2, "Not Looked Up")],
+    )
+    open_run(page)
+
+    def composer(title):
+        row = page.locator("#tracks-body tr", has_text=title)
+        return row.locator('td[data-field="composer"]')
+
+    expect(composer("Unknown")).to_have_text("Not found")
+    expect(composer("Unknown").locator(".lookup-none")).to_have_attribute(
+        "title",
+        "MusicBrainz and Wikidata know no composer of this song. "
+        "Double-click to enter one.",
+    )
+    expect(composer("Not Looked Up")).to_have_text("")
+    expect(page.locator("#lookup-banner")).to_be_hidden()
 
 
 def test_text_from_providers_is_shown_as_text_not_as_html(page, runs):

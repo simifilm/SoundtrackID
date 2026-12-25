@@ -149,7 +149,9 @@ def test_musicbrainz_busy_for_good_fails_the_lookup_and_says_why(sleeps):
     client, requests = mock_client({**_isrc_chain(), f"{MB}/isrc/{ISRC}": 503})
 
     with pytest.raises(
-        LookupFailed, match=r"^MusicBrainz is busy \(HTTP 503\), also after 3 retries$"
+        LookupFailed,
+        match=r"^MusicBrainz is busy \(HTTP 503\), also after 3 retries: look it up "
+        r"again later\. This doesn't mean MusicBrainz lacks the song\.$",
     ):
         MusicLookup(client).lookup_composer(
             isrc=ISRC, title="Symphony No. 5", artist="Ludwig van Beethoven"
@@ -164,14 +166,29 @@ def test_musicbrainz_busy_for_good_fails_the_lookup_and_says_why(sleeps):
     [
         (
             httpx.ConnectError("down"),
-            r"MusicBrainz did not answer \(ConnectError\), also after 3 retries",
+            r"^MusicBrainz did not answer \(ConnectError\), also after 3 retries: "
+            r"check the internet connection, then look it up again\.$",
         ),
-        (502, r"MusicBrainz failed \(HTTP 502\), also after 3 retries"),
-        (400, r"MusicBrainz refused the request \(HTTP 400\)"),
+        (
+            502,
+            r"^MusicBrainz failed \(HTTP 502\), also after 3 retries: look it up "
+            r"again later\. This doesn't mean MusicBrainz lacks the song\.$",
+        ),
+        (
+            400,
+            r"^MusicBrainz refused the request \(HTTP 400\): "
+            r"looking it up again won't help\.$",
+        ),
+        (
+            httpx.Response(200, text="<html>"),
+            r"^MusicBrainz sent an answer that can't be read: "
+            r"look it up again later\.$",
+        ),
     ],
-    ids=["network-down", "server-error", "refused"],
+    ids=["network-down", "server-error", "refused", "unreadable"],
 )
 def test_a_failed_request_fails_the_lookup(answer, why):
+    """Saying whether looking it up again can help."""
     client, _ = mock_client({f"{MB}/isrc/{ISRC}": answer})
 
     with pytest.raises(LookupFailed, match=why):
@@ -240,6 +257,39 @@ def test_a_cover_is_found_by_its_recording(isrc):
         == 'recording:"It\'s De-Lovely" AND artist:"Robbie Williams"'
     )
     assert "/ws/2/work" not in [r.url.path for r in requests]
+
+
+@pytest.mark.parametrize("isrc", ["deaaa0000001", "DE-AAA-00-00001", " DEAAA0000001"])
+def test_an_isrc_is_asked_for_as_musicbrainz_takes_it(isrc):
+    """Uppercase, without hyphens or spaces: MusicBrainz refuses any other
+    (HTTP 400, "Invalid isrc.")."""
+    client, requests = mock_client(_isrc_chain())
+
+    info = MusicLookup(client).lookup_composer(isrc=isrc)
+
+    assert info.composer == "Ludwig van Beethoven"
+    assert requests[0].url.path == f"/ws/2/isrc/{ISRC}"
+
+
+def test_what_isnt_an_isrc_is_not_asked_for_but_the_title_is():
+    """MusicBrainz would refuse it (HTTP 400), failing the whole lookup."""
+    malformed = "ANGH150305462255016"  # as a provider named it
+    hit = _recording("rec1", "Night and Day", "Fred Astaire")
+    routes = {
+        f"{MB}/isrc/{malformed}": 400,
+        f"{MB}/recording": {"recordings": [hit]},
+        **_works_of(rec1="work1"),
+        f"{MB}/work/work1": {"id": "work1", **_work("Night and Day", "Cole Porter")},
+        WIKIDATA: _wikidata(),
+    }
+    client, requests = mock_client(routes)
+
+    info = MusicLookup(client).lookup_composer(
+        isrc=malformed, title="Night and Day", artist="Fred Astaire"
+    )
+
+    assert info.composer == "Cole Porter"
+    assert not [r for r in requests if r.url.path.startswith("/ws/2/isrc/")]
 
 
 def _asked_recordings(requests) -> list[str]:

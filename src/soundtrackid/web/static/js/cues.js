@@ -251,8 +251,9 @@ function groupHasDetail(group) {
 // (track_key), as it does whether it postdates the film (anachronistic). The
 // recordings of one work, and its recurrences, collapse into a single Works
 // entry. Its work (enr) is what the composer lookup found for one of them, a
-// failed lookup only when none found anything; its representative (rep) is the
-// cue with the strongest ensemble agreement (best identification of it).
+// failed lookup or "not found" only when none found anything; its
+// representative (rep) is the cue with the strongest ensemble agreement (best
+// identification of it).
 function groupCues(cues) {
   const map = new Map();
   cues.forEach(cue => {
@@ -261,7 +262,7 @@ function groupCues(cues) {
     map.get(cue.track_key).push(cue);
   });
   const agree = c => (c.agreement && c.agreement.count) || 0;
-  const found = c => c.enrichment && !c.enrichment.lookup_error;
+  const found = c => c.enrichment && !c.enrichment.lookup_error && !c.enrichment.not_found;
   return Array.from(map.values()).map(cs => ({
     rep: cs.reduce((b, c) => (agree(c) > agree(b) ? c : b), cs[0]),
     cues: cs,

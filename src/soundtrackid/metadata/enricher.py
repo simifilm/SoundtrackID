@@ -26,9 +26,10 @@ def enrich(
     once per song (derived.songs: the cues of one recording, or of its versions
     by the same artist), by the ISRC of one of its cues when one has it, and
     gives the result to each of its cues. With it, as "isrc_wikidata",
-    the Wikidata page of each of the song's ISRCs that Wikidata has. A lookup
-    that fails, as when MusicBrainz is busy, gives them {"lookup_error": why}
-    instead, so that it is told from finding nothing (None).
+    the Wikidata page of each of the song's ISRCs that Wikidata has. Finding
+    nothing gives them {"not_found": True}, told from a cue never looked up
+    (None). A lookup that fails, as when MusicBrainz is busy, gives them
+    {"lookup_error": why} instead, so that it is told from finding nothing.
 
     progress_cb signature: progress_cb(step: str, **kwargs). Steps emitted:
     music_start, music_cue (once per song), music_done.
@@ -44,12 +45,14 @@ def enrich(
         cue = next((c for c in song if _has_isrc(c)), song[0])
         try:
             enrichment = _enrich_cue(cue, music_lookup)
-            enrichment_dict = enrichment.to_dict() if enrichment else None
+            enrichment_dict = (
+                enrichment.to_dict() if enrichment else {"not_found": True}
+            )
             pages = music_lookup.isrc_wikidata(
                 [c["isrc"] for c in song if _has_isrc(c)]
             )
             if pages:
-                enrichment_dict = {**(enrichment_dict or {}), "isrc_wikidata": pages}
+                enrichment_dict = {**enrichment_dict, "isrc_wikidata": pages}
         except LookupFailed as exc:
             log.warning("Composer lookup of %r failed: %s", cue.get("title"), exc)
             enrichment_dict = {"lookup_error": str(exc)}

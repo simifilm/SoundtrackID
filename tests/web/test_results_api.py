@@ -24,6 +24,7 @@ from soundtrackid.results import (
     ResultsOutput,
     upgrade_results,
 )
+from soundtrackid.web import data
 from soundtrackid.web.app import app
 from tests.jobs import job_events
 
@@ -333,6 +334,90 @@ def test_choosing_the_song_of_an_unknown_cue_is_404(runs_dir, monkeypatch):
     r = client.post("/results/myrun/cues/seg_999/song", json={"alternative": 0})
 
     assert r.status_code == 404
+
+
+# ── Composers looked up again: POST /results/{video_name}/lookups ──────────
+
+BUSY = {"lookup_error": "MusicBrainz is busy (HTTP 503), also after 3 retries."}
+
+
+def _run_with_lookups(runs_dir, monkeypatch, enrichments, meanwhile=None):
+    """A run with a cue of each of `enrichments`; a composer lookup finds one
+    for each cue it is given, after `meanwhile`. Returns the run's folder and
+    the cues looked up."""
+    asked = []
+
+    def enrich(results, **kw):
+        if meanwhile:
+            meanwhile()
+        for cue in results["cues"]:
+            asked.append(cue["segment_id"])
+            cue["enrichment"] = {"composer": "Found now"}
+
+    monkeypatch.setattr("soundtrackid.metadata.enricher.enrich", enrich)
+    run_dir = runs_dir / "myrun"
+    run_dir.mkdir()
+    cues = [
+        {"segment_id": f"seg_{i:03}", "title": f"Song {i}", "enrichment": enrichment}
+        for i, enrichment in enumerate(enrichments, start=1)
+    ]
+    results = {"version": RESULTS_VERSION, "cues": cues}
+    (run_dir / "results.json").write_text(json.dumps(results))
+    return run_dir, asked
+
+
+def test_only_the_composers_whose_lookup_failed_are_looked_up_again(
+    runs_dir, monkeypatch
+):
+    """Not those found or not found, and not one typed in since it failed."""
+    enrichments = [
+        BUSY,
+        {"composer": "Found before"},
+        {"not_found": True},
+        {**BUSY, "composer": "Typed in"},
+        None,
+    ]
+    run_dir, asked = _run_with_lookups(runs_dir, monkeypatch, enrichments)
+
+    r = client.post("/results/myrun/lookups")
+
+    assert r.status_code == 200
+    assert asked == ["seg_001"]
+    saved = json.loads((run_dir / "results.json").read_text())["cues"]
+    assert [c["enrichment"] for c in saved] == [
+        {"composer": "Found now"},
+        *enrichments[1:],
+    ]
+    assert r.json()["results"]["cues"][0]["enrichment"] == {"composer": "Found now"}
+
+
+def test_a_composer_typed_in_during_the_lookup_is_kept(runs_dir, monkeypatch):
+    """The lookup takes a while, when MusicBrainz is still busy."""
+    typed = {"segment_id": "seg_001", "enrichment": {**BUSY, "composer": "Typed in"}}
+
+    def type_it_in():
+        results = {"version": RESULTS_VERSION, "cues": [typed]}
+        (runs_dir / "myrun" / "results.json").write_text(json.dumps(results))
+
+    run_dir, asked = _run_with_lookups(runs_dir, monkeypatch, [BUSY], type_it_in)
+
+    r = client.post("/results/myrun/lookups")
+
+    assert r.status_code == 200
+    assert asked == ["seg_001"]
+    [saved] = json.loads((run_dir / "results.json").read_text())["cues"]
+    assert saved["enrichment"] == typed["enrichment"]
+
+
+def test_no_lookup_again_while_the_run_is_under_way(runs_dir, monkeypatch):
+    """Its results aren't final yet."""
+    run_dir, asked = _run_with_lookups(runs_dir, monkeypatch, [BUSY])
+    monkeypatch.setattr(data, "under_way", lambda folder: folder == run_dir)
+
+    r = client.post("/results/myrun/lookups")
+
+    assert r.status_code == 409
+    assert asked == []
 
 
 # ── Reading runs: GET /results/{video_name} and the history list ───────────

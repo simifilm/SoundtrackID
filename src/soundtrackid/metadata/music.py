@@ -35,9 +35,11 @@ _RETRIED = (*_BUSY, 500, 502, 504)
 
 class LookupFailed(Exception):
     """A request of the composer lookup failed: MusicBrainz or Wikidata answered
-    with an error, or not at all, also when asked again. Its message says which
-    and why, e.g. "MusicBrainz is busy (HTTP 503), also after 3 retries". Not
-    finding anything isn't a failure: that is None."""
+    with an error, or not at all, also when asked again. Its message says which,
+    why, and whether looking it up again can help, e.g. "MusicBrainz is busy
+    (HTTP 503), also after 3 retries: look it up again later. This doesn't mean
+    MusicBrainz lacks the song." Not finding anything isn't a failure: that is
+    None."""
 
 
 @dataclass
@@ -109,6 +111,7 @@ class MusicLookup:
     ) -> ComposerInfo | None:
         info: ComposerInfo | None = None
 
+        isrc = _isrc(isrc)
         if isrc:
             candidate = self._lookup_via_isrc(isrc)
             if candidate and candidate.composer:
@@ -393,7 +396,7 @@ class MusicLookup:
         """The JSON `service` answers at `url`; None when it has no such entry
         (404). Busy, failing or not answering, it is asked again after each of
         RETRY_PAUSES; LookupFailed when that lasts, and for any other error."""
-        problem, wait = "", 0.0
+        problem, advice, wait = "", "", 0.0
         for pause in (None, *RETRY_PAUSES):
             if pause is not None:
                 log.info("%s; asking again in %.0f s", problem, max(pause, wait))
@@ -404,24 +407,38 @@ class MusicLookup:
                     url, params=params, headers=headers, timeout=timeout
                 )
             except httpx.HTTPError as exc:
-                problem, wait = f"{service} did not answer ({type(exc).__name__})", 0.0
+                problem = f"{service} did not answer ({type(exc).__name__})"
+                advice = "check the internet connection, then look it up again."
+                wait = 0.0
                 continue
             if r.status_code in _RETRIED:
                 state = "is busy" if r.status_code in _BUSY else "failed"
                 problem = f"{service} {state} (HTTP {r.status_code})"
+                # Its busy answer (503) is the same whether it has the song or
+                # not: it comes before the song is looked for.
+                advice = (
+                    "look it up again later. "
+                    f"This doesn't mean {service} lacks the song."
+                )
                 wait = _retry_after(r)
                 continue
             if r.status_code == 404:
                 return None
             if r.status_code != 200:
                 raise LookupFailed(
-                    f"{service} refused the request (HTTP {r.status_code})"
+                    f"{service} refused the request (HTTP {r.status_code}): "
+                    "looking it up again won't help."
                 )
             try:
                 return r.json()
             except ValueError:
-                raise LookupFailed(f"{service} answered with no JSON") from None
-        raise LookupFailed(f"{problem}, also after {len(RETRY_PAUSES)} retries")
+                raise LookupFailed(
+                    f"{service} sent an answer that can't be read: "
+                    "look it up again later."
+                ) from None
+        raise LookupFailed(
+            f"{problem}, also after {len(RETRY_PAUSES)} retries: {advice}"
+        )
 
     # ── Wikidata fallbacks ───────────────────────────────────────────────
 
@@ -569,6 +586,17 @@ def _score_work_authors(authors: list[dict[str, Any]], artist_str: str | None) -
         if parts[-1] in tokens or any(p in tokens for p in parts if len(p) >= 5):
             score += 1
     return score
+
+
+_ISRC = re.compile(r"[A-Z]{2}[A-Z0-9]{3}[0-9]{7}")
+
+
+def _isrc(text: str | None) -> str | None:
+    """`text` as MusicBrainz takes an ISRC: uppercase, without hyphens or
+    spaces. None when it isn't one: MusicBrainz refuses it (HTTP 400), which
+    would fail the lookup, where the song's title and artist can still find it."""
+    isrc = re.sub(r"[\s-]", "", text or "").upper()
+    return isrc if _ISRC.fullmatch(isrc) else None
 
 
 def _retry_after(response: httpx.Response) -> float:

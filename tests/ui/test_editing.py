@@ -224,3 +224,21 @@ def test_removing_a_track(page, run):
 
     expect(page.locator("#tracks-body")).not_to_contain_text("Moonlight Serenade")
     assert [c["title"] for c in saved(run)["cues"]] == ["Other Song"]
+
+
+def test_looking_up_again_the_composers_whose_lookup_failed(page, runs, fakes):
+    """MusicBrainz was busy: a later try finds the composer."""
+    busy = {"lookup_error": "MusicBrainz is busy (HTTP 503), also after 3 retries."}
+    run = make_run(runs, [cue(1, "Song", isrc="X1", enrichment=busy)])
+    open_run(page)
+    banner = page.locator("#lookup-banner")
+    expect(banner).to_be_visible()
+    fakes.composers["X1"] = {"composer": "Found Now"}
+
+    with page.expect_response(lambda r: r.url.endswith("/lookups")):
+        banner.get_by_role("button", name="Look up again").click()
+
+    composer = page.locator('#tracks-body td[data-field="composer"]')
+    expect(composer).to_have_text("Found Now")
+    expect(banner).to_be_hidden()
+    assert saved(run)["cues"][0]["enrichment"] == {"composer": "Found Now"}
