@@ -150,7 +150,7 @@ def test_musicbrainz_busy_for_good_fails_the_lookup_and_says_why(sleeps):
 
     with pytest.raises(
         LookupFailed,
-        match=r"^MusicBrainz is busy \(HTTP 503\), also after 3 retries: look it up "
+        match=r"^MusicBrainz is busy \(HTTP 503\), also after 3 retries\. Look it up "
         r"again later\. This doesn't mean MusicBrainz lacks the song\.$",
     ):
         MusicLookup(client).lookup_composer(
@@ -162,37 +162,49 @@ def test_musicbrainz_busy_for_good_fails_the_lookup_and_says_why(sleeps):
 
 
 @pytest.mark.parametrize(
-    "answer, why",
+    "answer, why, retry",
     [
         (
             httpx.ConnectError("down"),
-            r"^MusicBrainz did not answer \(ConnectError\), also after 3 retries: "
-            r"check the internet connection, then look it up again\.$",
+            r"^MusicBrainz did not answer \(ConnectError\), also after 3 retries\. "
+            r"Check the internet connection, then look it up again\.$",
+            True,
+        ),
+        (
+            503,
+            r"^MusicBrainz is busy \(HTTP 503\), also after 3 retries\. Look it up "
+            r"again later\. This doesn't mean MusicBrainz lacks the song\.$",
+            True,
         ),
         (
             502,
-            r"^MusicBrainz failed \(HTTP 502\), also after 3 retries: look it up "
+            r"^MusicBrainz failed \(HTTP 502\), also after 3 retries\. Look it up "
             r"again later\. This doesn't mean MusicBrainz lacks the song\.$",
+            True,
         ),
         (
             400,
-            r"^MusicBrainz refused the request \(HTTP 400\): "
-            r"looking it up again won't help\.$",
+            r"^MusicBrainz refused the request \(HTTP 400\)\. "
+            r"Looking it up again won't help\.$",
+            False,
         ),
         (
             httpx.Response(200, text="<html>"),
-            r"^MusicBrainz sent an answer that can't be read: "
-            r"look it up again later\.$",
+            r"^MusicBrainz sent an answer that can't be read\. "
+            r"Look it up again later\.$",
+            True,
         ),
     ],
-    ids=["network-down", "server-error", "refused", "unreadable"],
+    ids=["network-down", "busy", "server-error", "refused", "unreadable"],
 )
-def test_a_failed_request_fails_the_lookup(answer, why):
+def test_a_failed_request_fails_the_lookup(answer, why, retry):
     """Saying whether looking it up again can help."""
     client, _ = mock_client({f"{MB}/isrc/{ISRC}": answer})
 
-    with pytest.raises(LookupFailed, match=why):
+    with pytest.raises(LookupFailed, match=why) as failed:
         MusicLookup(client).lookup_composer(isrc=ISRC)
+
+    assert failed.value.retry is retry
 
 
 def test_a_failed_wikidata_query_fails_the_lookup():

@@ -1,7 +1,7 @@
 """The saved runs and batches: listing and deleting them (/history, /batches),
 their results and the edits made to them (/results), a cue's song chosen by
-hand among others (/results/…/song), the composers whose lookup failed looked
-up again (/results/…/lookups), their timeline, video, filmstrip and
+hand among others (/results/…/song), a work's composer whose lookup failed
+looked up again (/results/…/lookups), their timeline, video, filmstrip and
 exports (/output), and the results of a batch's runs together
 (/batches/…/results)."""
 
@@ -10,6 +10,7 @@ import json
 import logging
 import mimetypes
 import shutil
+import threading
 import zipfile
 from datetime import datetime
 
@@ -27,6 +28,10 @@ from soundtrackid.web import data
 log = logging.getLogger(__name__)
 
 router = APIRouter()
+
+# One composer lookup at a time: MusicBrainz takes one request a second, and
+# says it is busy to more.
+_lookups = threading.Lock()
 
 
 @router.delete("/history/{video_name}")
@@ -295,14 +300,20 @@ def choose_song(video_name: str, segment_id: str, choice: dict = Body(...)) -> d
 
 
 @router.post("/results/{video_name}/lookups")
-def look_up_again(video_name: str) -> dict:
-    """Look up again the composers whose lookup failed, as when MusicBrainz was
-    busy: a later try may find them. The other cues keep theirs. Returns the
-    results as saved."""
+def look_up_again(
+    video_name: str, segment_ids: list[str] = Body(..., embed=True)
+) -> dict:
+    """Look up again the composer of the cues `segment_ids` (a work's) whose
+    lookup failed, as when MusicBrainz was busy: a later try may find it. The
+    other cues keep theirs. Returns the results as saved."""
     run = data.find_run(video_name)
     if data.under_way(run.path):
         raise HTTPException(status_code=409, detail="The run is under way")
-    failed = [c for c in data.read_results(run).get("cues") or [] if _failed(c)]
+    failed = [
+        c
+        for c in data.read_results(run).get("cues") or []
+        if c.get("segment_id") in segment_ids and _failed(c)
+    ]
     _look_up_composers(failed)
     found = {cue["segment_id"]: cue["enrichment"] for cue in failed}
 
@@ -329,7 +340,7 @@ def _look_up_composers(cues: list[dict]) -> None:
 
         from soundtrackid.metadata.enricher import enrich
 
-        with httpx.Client(timeout=15.0) as client:
+        with _lookups, httpx.Client(timeout=15.0) as client:
             enrich(results={"cues": cues}, http_client=client)
     except Exception:
         log.exception("Composer lookup failed")

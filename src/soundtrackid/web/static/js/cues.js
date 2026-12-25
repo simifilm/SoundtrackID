@@ -177,7 +177,7 @@ function detailPanelHTML(group) {
   const sections = [];
 
   if (enr.lookup_error)
-    sections.push(`<div class="detail-section"><div class="detail-label">Composer lookup</div><div class="lookup-failed">Failed: ${fmt(enr.lookup_error)}</div></div>`);
+    sections.push(`<div class="detail-section"><div class="detail-label">Composer lookup failed</div><div class="lookup-failed">${fmt(enr.lookup_error)}</div>${enr.composer ? '' : lookUpAgainHTML(group)}</div>`);
 
   if (isWebUrl(enr.work_url) || (enr.iswcs || []).length) {
     const page = isWebUrl(enr.work_url)

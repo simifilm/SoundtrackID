@@ -94,7 +94,10 @@ def test_a_failed_lookup_says_why_and_the_others_go_on(monkeypatch):
 
     enricher.enrich(results=results, http_client=None)
 
-    failed = {"lookup_error": "MusicBrainz is busy (HTTP 503), also after 3 retries"}
+    failed = {
+        "lookup_error": "MusicBrainz is busy (HTTP 503), also after 3 retries",
+        "retry": True,
+    }
     busy, busy_again, diane = results["cues"]
     assert busy["enrichment"] == busy_again["enrichment"] == failed
     assert diane["enrichment"]["composer"] == "composer-of-Diane"

@@ -175,24 +175,37 @@ def test_a_composer_not_found_by_isrc_says_how(page, runs, match, how):
 
 def test_a_failed_composer_lookup_says_why(page, runs):
     """Told from finding nothing: MusicBrainz was busy, say, and looking it up
-    again may find it."""
+    again, with the Retry in its details, may find it."""
     why = (
-        "MusicBrainz is busy (HTTP 503), also after 3 retries: look it up again "
+        "MusicBrainz is busy (HTTP 503), also after 3 retries. Look it up again "
         "later. This doesn't mean MusicBrainz lacks the song."
     )
-    make_run(runs, [cue(1, "Song", isrc="X1", enrichment={"lookup_error": why})])
+    busy = {"lookup_error": why, "retry": True}
+    make_run(runs, [cue(1, "Song", isrc="X1", enrichment=busy)])
     open_run(page)
     composer = page.locator('#tracks-body td[data-field="composer"]')
     expect(composer).to_have_text("Lookup failed")
     expect(composer.locator(".lookup-failed")).to_have_attribute("title", why)
-    expect(page.locator("#lookup-banner")).to_contain_text(
-        "The composer lookup failed for 1 work (its details say why). "
-        "Looking it up again may find it."
-    )
 
     page.locator("#tracks-body .vote-toggle").click()
 
-    expect(page.locator("#tracks-body tr.cue-detail")).to_contain_text(f"Failed: {why}")
+    details = page.locator("#tracks-body tr.cue-detail")
+    expect(details).to_contain_text(f"Composer lookup failed{why}Retry")
+    expect(details.get_by_role("button", name="Retry")).to_be_visible()
+
+
+def test_no_retry_where_looking_up_again_wont_help(page, runs):
+    """MusicBrainz refused the request: it would again."""
+    why = "MusicBrainz refused the request (HTTP 400). Looking it up again won't help."
+    refused = {"lookup_error": why, "retry": False}
+    make_run(runs, [cue(1, "Song", isrc="X1", enrichment=refused)])
+    open_run(page)
+
+    page.locator("#tracks-body .vote-toggle").click()
+
+    details = page.locator("#tracks-body tr.cue-detail")
+    expect(details).to_contain_text(why)
+    expect(details.get_by_role("button")).to_have_count(0)
 
 
 def test_a_composer_not_found_is_told_from_one_never_looked_up(page, runs):
@@ -213,8 +226,8 @@ def test_a_composer_not_found_is_told_from_one_never_looked_up(page, runs):
         "MusicBrainz and Wikidata know no composer of this song. "
         "Double-click to enter one.",
     )
+    expect(composer("Unknown").get_by_role("button")).to_have_count(0)
     expect(composer("Not Looked Up")).to_have_text("")
-    expect(page.locator("#lookup-banner")).to_be_hidden()
 
 
 def test_text_from_providers_is_shown_as_text_not_as_html(page, runs):

@@ -1,5 +1,4 @@
-// Showing a run's results; resuming, re-running and leaving it; looking up
-// again the composers whose lookup failed.
+// Showing a run's results; resuming, re-running and leaving it.
 
 function showResults(results) {
   if (!results) {
@@ -39,7 +38,6 @@ function showResults(results) {
   }
 
   updateAnachronismToolbar(cues);
-  updateLookupBanner(cues);
   updateRateLimitBanner(results);
   loadHistory();   // lists a run just analyzed, and its counts after a resume
   holdWhileBatchRuns();
@@ -76,42 +74,6 @@ function updateRateLimitBanner(results) {
   banner.style.display = 'flex';
   document.getElementById('resume-btn').disabled = false;
 }
-
-// The works whose composer lookup failed, as when MusicBrainz was busy, and
-// that weren't given one by hand since: looking them up again may find them.
-function updateLookupBanner(cues) {
-  const banner = document.getElementById('lookup-banner');
-  const n = groupCues(cues).filter(g => g.enr.lookup_error && !g.enr.composer).length;
-  if (!n) { banner.style.display = 'none'; return; }
-  document.getElementById('lookup-text').textContent = n === 1
-    ? 'The composer lookup failed for 1 work (its details say why). Looking it up again may find it.'
-    : `The composer lookup failed for ${n} works (their details say why). Looking them up again may find them.`;
-  banner.style.display = 'flex';
-}
-
-document.getElementById('lookup-again-btn').addEventListener('click', async () => {
-  const btn = document.getElementById('lookup-again-btn');
-  const text = document.getElementById('lookup-text');
-  const video = currentVideoName;
-  btn.disabled = true;
-  text.textContent = 'Looking up again… While MusicBrainz is busy, this can take a few minutes.';
-  try {
-    const r = await fetch(`/results/${encodeURIComponent(video)}/lookups`, { method: 'POST' });
-    if (!r.ok) throw new Error('server returned ' + r.status);
-    const { results } = await r.json();
-    if (video !== currentVideoName) return;  // another run is shown now
-    // The cues as saved, as saveCues takes them: re-rendered once no cell is
-    // being edited.
-    const saved = new Map(results.cues.map(c => [c.segment_id, c]));
-    (currentResults.cues || []).forEach(c => Object.assign(c, saved.get(c.segment_id)));
-    if (!document.querySelector('input.cell-edit')) rerenderResults();
-    else updateLookupBanner(currentResults.cues);
-  } catch (err) {
-    if (video === currentVideoName) text.textContent = 'Could not look up again: ' + err.message;
-  } finally {
-    btn.disabled = false;
-  }
-});
 
 function setResumeRunning(on) {
   resumeRunning = on;

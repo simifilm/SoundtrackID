@@ -141,9 +141,9 @@ The composers are then looked up automatically during the analysis:
   looked up by the ISRC of one of its cues, and by its title and artist when none has
   one or it leads to no authors; the result holds for all its cues. When it finds no
   composer, the Composer column says **Not found**. When the lookup fails, for
-  instance because MusicBrainz is busy, it says **Lookup failed**, the work's details
-  say why and whether trying again can help, and **Look up again** above the works
-  looks up those works again.
+  instance because MusicBrainz is busy, it says **Lookup failed**, and the work's
+  details say why. Where trying again can help, **Retry** there looks up that work
+  again.
 
 > **Note:** whether the music is in the public domain depends on the **composer's** year
 > of death, not the director's. The film header shows the director's year of death only

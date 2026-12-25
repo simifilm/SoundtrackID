@@ -336,7 +336,7 @@ def test_choosing_the_song_of_an_unknown_cue_is_404(runs_dir, monkeypatch):
     assert r.status_code == 404
 
 
-# ── Composers looked up again: POST /results/{video_name}/lookups ──────────
+# ── A work's composer looked up again: POST /results/{video_name}/lookups ──
 
 BUSY = {"lookup_error": "MusicBrainz is busy (HTTP 503), also after 3 retries."}
 
@@ -366,20 +366,23 @@ def _run_with_lookups(runs_dir, monkeypatch, enrichments, meanwhile=None):
     return run_dir, asked
 
 
-def test_only_the_composers_whose_lookup_failed_are_looked_up_again(
+def test_only_the_cues_given_whose_lookup_failed_are_looked_up_again(
     runs_dir, monkeypatch
 ):
-    """Not those found or not found, and not one typed in since it failed."""
+    """Not those found or not found, not one typed in since it failed, and not
+    another work's."""
     enrichments = [
         BUSY,
         {"composer": "Found before"},
         {"not_found": True},
         {**BUSY, "composer": "Typed in"},
         None,
+        BUSY,
     ]
     run_dir, asked = _run_with_lookups(runs_dir, monkeypatch, enrichments)
+    given = ["seg_001", "seg_002", "seg_003", "seg_004", "seg_005"]
 
-    r = client.post("/results/myrun/lookups")
+    r = client.post("/results/myrun/lookups", json={"segment_ids": given})
 
     assert r.status_code == 200
     assert asked == ["seg_001"]
@@ -401,7 +404,7 @@ def test_a_composer_typed_in_during_the_lookup_is_kept(runs_dir, monkeypatch):
 
     run_dir, asked = _run_with_lookups(runs_dir, monkeypatch, [BUSY], type_it_in)
 
-    r = client.post("/results/myrun/lookups")
+    r = client.post("/results/myrun/lookups", json={"segment_ids": ["seg_001"]})
 
     assert r.status_code == 200
     assert asked == ["seg_001"]
@@ -414,7 +417,7 @@ def test_no_lookup_again_while_the_run_is_under_way(runs_dir, monkeypatch):
     run_dir, asked = _run_with_lookups(runs_dir, monkeypatch, [BUSY])
     monkeypatch.setattr(data, "under_way", lambda folder: folder == run_dir)
 
-    r = client.post("/results/myrun/lookups")
+    r = client.post("/results/myrun/lookups", json={"segment_ids": ["seg_001"]})
 
     assert r.status_code == 409
     assert asked == []

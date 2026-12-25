@@ -108,18 +108,20 @@ death year, not the director's.
 A lookup that finds nothing gives the song's cues `{"not_found": true}`;
 `enrichment: null` is a cue never looked up, as in a run from before the
 lookup. A lookup that fails is not the same as finding nothing: the song's cues
-get `{"lookup_error": "MusicBrainz is busy (HTTP 503), also after 3 retries:
-look it up again later. This doesn't mean MusicBrainz lacks the song."}`
-instead, which says which service failed, how, and whether looking it up again
-can help (see [Errors](#errors)).
+get `{"lookup_error": "MusicBrainz is busy (HTTP 503), also after 3 retries.
+Look it up again later. This doesn't mean MusicBrainz lacks the song.",
+"retry": true}` instead, which says which service failed, how, and whether
+looking it up again can help: `retry` is false when the service refused the
+request (see [Errors](#errors)).
 
 In the Works view this fills the **Title** column (`work_title`, else the
 shortest title its recordings were identified by, in grey italics), the
 **Composer** column (with `+N` when the work has co-authors, *Not found*, or
-*Lookup failed*, with **Look up again** above the works),
+or *Lookup failed*),
 the **Date** column (`original_year`, else the provider's release year in grey)
 and the **Rights** column: *Public domain*, *Protected* or *Unverified*, which
-opens the work's details: why its lookup failed, its page and ISWCs, the authors
+opens the work's details: why its lookup failed (with **Retry** where looking
+it up again can help), its page and ISWCs, the authors
 and a one-sentence explanation, and its recordings when it has several or one
 with an ISRC.
 
@@ -260,9 +262,12 @@ for uppercase, without hyphens or spaces; one that isn't an ISRC isn't asked
 for, as MusicBrainz would refuse it (400): the song is looked up by its title
 and artist instead.
 
-**Look up again** (`POST /results/{run}/lookups`) looks up again the songs
-whose lookup failed, as a later try may find them, but not those given a
-composer by hand since. The other songs keep theirs.
+**Retry** (`POST /results/{run}/lookups` with the work's `segment_ids`) looks
+up again the songs of one work whose lookup failed, as a later try may find
+them, but not those given a composer by hand since. It is shown unless
+`retry` is false: a refused request would be refused again. The other works
+keep theirs. Lookups run one at a time, so that several retries don't ask
+MusicBrainz more than once a second.
 
 ### Works
 

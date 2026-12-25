@@ -424,19 +424,18 @@ footer a { color: inherit; }
 /* Anachronism marking + hide-toggle. */
 #results-toolbar { display: flex; align-items: center; gap: 1rem; margin: 0.75rem 0; flex-wrap: wrap; }
 
-/* Rate-limit / partial-run banner with a Resume action; failed composer
-   lookups with a Look up again action */
-#ratelimit-banner, #lookup-banner {
+/* Rate-limit / partial-run banner with a Resume action */
+#ratelimit-banner {
   display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;
   margin: 0.75rem 0; padding: 0.6rem 0.9rem; border-radius: 8px;
   background: #fef3c7; border: 1px solid #fde68a; color: #92400e; font-size: 0.85rem;
 }
-#resume-btn, #lookup-again-btn {
+#resume-btn {
   border: 1px solid #d97706; background: #fff; color: #b45309; cursor: pointer;
   border-radius: 7px; padding: 0.35rem 0.9rem; font-size: 0.8rem; font-weight: 600;
 }
-#resume-btn:hover, #lookup-again-btn:hover { background: #fffbeb; }
-#resume-btn:disabled, #lookup-again-btn:disabled { opacity: 0.6; cursor: default; }
+#resume-btn:hover { background: #fffbeb; }
+#resume-btn:disabled { opacity: 0.6; cursor: default; }
 .anachronism-toggle {
   display: inline-flex; align-items: center; gap: 0.5rem;
   padding: 0.4rem 0.75rem;
@@ -560,6 +559,14 @@ tr.cue-detail td { background: #faf8ff; border-bottom: 1px solid #e9e5ff; paddin
 .work-line a:hover, .recording-line a:hover { text-decoration: underline; }
 .recording-details { color: #9ca3af; }
 .detail-section .lookup-failed { font-size: 0.82rem; }
+/* Looks up again a composer whose lookup failed, where that can help. */
+.lookup-again {
+  margin-top: 0.45rem; padding: 0.25rem 0.8rem; border-radius: 6px;
+  border: 1px solid #7c3aed; background: #fff; color: #6d28d9;
+  font-size: 0.78rem; font-weight: 600; cursor: pointer;
+}
+.lookup-again:hover { background: #f5f3ff; }
+.lookup-again:disabled { opacity: 0.6; cursor: default; }
 
 /* Provider votes (inside the detail panel) */
 .vote-line { display: flex; gap: 0.5rem; align-items: baseline; font-size: 0.82rem; color: #4b5563; padding: 0.1rem 0; }
@@ -740,7 +747,7 @@ input.cell-edit {
 /* While a resume runs (its results replace the table), nothing is editable */
 #tracks-body.locked td.editable { cursor: default; }
 #tracks-body.locked tr:hover td.editable:hover { background: none; box-shadow: none; }
-#tracks-body.locked .track-remove { visibility: hidden; }
+#tracks-body.locked .track-remove, #tracks-body.locked .lookup-again { visibility: hidden; }
 
 .track-link {
   display: inline-flex;

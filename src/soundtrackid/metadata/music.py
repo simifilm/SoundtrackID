@@ -37,9 +37,14 @@ class LookupFailed(Exception):
     """A request of the composer lookup failed: MusicBrainz or Wikidata answered
     with an error, or not at all, also when asked again. Its message says which,
     why, and whether looking it up again can help, e.g. "MusicBrainz is busy
-    (HTTP 503), also after 3 retries: look it up again later. This doesn't mean
+    (HTTP 503), also after 3 retries. Look it up again later. This doesn't mean
     MusicBrainz lacks the song." Not finding anything isn't a failure: that is
-    None."""
+    None. `retry`: whether looking it up again can help, as it can't when the
+    request was refused (HTTP 400, say)."""
+
+    def __init__(self, message: str, retry: bool = True):
+        super().__init__(message)
+        self.retry = retry
 
 
 @dataclass
@@ -408,7 +413,7 @@ class MusicLookup:
                 )
             except httpx.HTTPError as exc:
                 problem = f"{service} did not answer ({type(exc).__name__})"
-                advice = "check the internet connection, then look it up again."
+                advice = "Check the internet connection, then look it up again."
                 wait = 0.0
                 continue
             if r.status_code in _RETRIED:
@@ -417,7 +422,7 @@ class MusicLookup:
                 # Its busy answer (503) is the same whether it has the song or
                 # not: it comes before the song is looked for.
                 advice = (
-                    "look it up again later. "
+                    "Look it up again later. "
                     f"This doesn't mean {service} lacks the song."
                 )
                 wait = _retry_after(r)
@@ -426,18 +431,19 @@ class MusicLookup:
                 return None
             if r.status_code != 200:
                 raise LookupFailed(
-                    f"{service} refused the request (HTTP {r.status_code}): "
-                    "looking it up again won't help."
+                    f"{service} refused the request (HTTP {r.status_code}). "
+                    "Looking it up again won't help.",
+                    retry=False,
                 )
             try:
                 return r.json()
             except ValueError:
                 raise LookupFailed(
-                    f"{service} sent an answer that can't be read: "
-                    "look it up again later."
+                    f"{service} sent an answer that can't be read. "
+                    "Look it up again later."
                 ) from None
         raise LookupFailed(
-            f"{problem}, also after {len(RETRY_PAUSES)} retries: {advice}"
+            f"{problem}, also after {len(RETRY_PAUSES)} retries. {advice}"
         )
 
     # ── Wikidata fallbacks ───────────────────────────────────────────────
